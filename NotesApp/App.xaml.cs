@@ -1,7 +1,9 @@
-﻿using System.Configuration;
+﻿using NotesApp.Data;
+using System.Configuration;
 using System.Data;
 using System.Windows;
-using NotesApp.Data; // Добавляем using
+using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace NotesApp
 {
@@ -9,11 +11,12 @@ namespace NotesApp
     {
         protected override void OnStartup(StartupEventArgs e)
         {
+            // УБИРАЕМ ЛАГИ КЛАВИАТУРЫ И ВВОДА
+            RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
             AppContext.SetSwitch("Npgsql.EnableLegacyTimestampBehavior", true);
-            base.OnStartup(e);
 
-            // Создаем БД и таблицы до запуска главного окна
-            DatabaseHelper.InitializeDatabase();
+            base.OnStartup(e);
+            Data.DatabaseHelper.InitializeDatabase();
         }
     }
 }

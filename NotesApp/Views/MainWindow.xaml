@@ -9,12 +9,13 @@
         TextOptions.TextRenderingMode="Auto"
         Background="{DynamicResource MaterialDesignPaper}"
         FontFamily="{DynamicResource MaterialDesignFont}"
-        Title="Управление проектами" Height="700" Width="1100" WindowStartupLocation="CenterScreen">
+        Title="Управление проектами" Height="700" Width="1100" WindowStartupLocation="CenterScreen"
+        Closing="Window_Closing">
 
     <Grid>
         <Grid.ColumnDefinitions>
             <!-- 1. Левое меню -->
-            <ColumnDefinition Width="220"/>
+            <ColumnDefinition Width="260"/>
             <!-- 2. Дерево задач -->
             <ColumnDefinition Width="300"/>
             <!-- 3. Редактор -->
@@ -32,7 +33,7 @@
 
                 <StackPanel Grid.Row="0" Margin="20,40,20,20">
                     <materialDesign:PackIcon Kind="AccountCircleOutline" Width="64" Height="64" Foreground="White" HorizontalAlignment="Center"/>
-                    <TextBlock Text="Мазанов И.А." Foreground="White" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
+                    <TextBlock Text="{Binding LoggedInUser}" TextTrimming="CharacterEllipsis" Foreground="White" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
                 </StackPanel>
 
                 <ListBox Grid.Row="1" Background="Transparent" Foreground="White" Margin="10,0" BorderThickness="0">
@@ -43,9 +44,14 @@
                         </StackPanel>
                     </ListBoxItem>
                     <ListBoxItem Padding="10" Margin="0,5">
+                        <!-- Магия: привязываем клик левой кнопкой мыши к нашей команде -->
+                        <ListBoxItem.InputBindings>
+                            <MouseBinding MouseAction="LeftClick" Command="{Binding ToggleThemeCommand}"/>
+                        </ListBoxItem.InputBindings>
+
                         <StackPanel Orientation="Horizontal">
-                            <materialDesign:PackIcon Kind="CogOutline" Width="20" Height="20" Margin="0,0,15,0"/>
-                            <TextBlock Text="Настройки"/>
+                            <materialDesign:PackIcon Kind="ThemeLightDark" Width="20" Height="20" Margin="0,0,15,0"/>
+                            <TextBlock Text="Сменить тему"/>
                         </StackPanel>
                     </ListBoxItem>
                 </ListBox>
@@ -153,29 +159,57 @@
             <materialDesign:Card Grid.Row="1" Padding="5" Margin="0,0,0,15" UniformCornerRadius="8">
                 <ToolBarTray Background="Transparent">
                     <ToolBar Style="{DynamicResource MaterialDesignToolBar}" Background="Transparent">
-                        <Button ToolTip="Жирный">
+                        <!-- Обрати внимание на Command и CommandTarget! -->
+                        <Button ToolTip="Жирный" Command="EditingCommands.ToggleBold" CommandTarget="{Binding ElementName=TextEditor}">
                             <materialDesign:PackIcon Kind="FormatBold"/>
                         </Button>
-                        <Button ToolTip="Курсив">
+                        <Button ToolTip="Курсив" Command="EditingCommands.ToggleItalic" CommandTarget="{Binding ElementName=TextEditor}">
                             <materialDesign:PackIcon Kind="FormatItalic"/>
                         </Button>
-                        <Button ToolTip="Подчеркнутый">
+                        <Button ToolTip="Подчеркнутый" Command="EditingCommands.ToggleUnderline" CommandTarget="{Binding ElementName=TextEditor}">
                             <materialDesign:PackIcon Kind="FormatUnderline"/>
                         </Button>
                         <Separator/>
-                        <Button ToolTip="Маркированный список">
+                        <Button ToolTip="Маркированный список" Command="EditingCommands.ToggleBullets" CommandTarget="{Binding ElementName=TextEditor}">
                             <materialDesign:PackIcon Kind="FormatListBulleted"/>
+                        </Button>
+
+                        <!-- Нумерованный список (Цифры) -->
+                        <Button ToolTip="Нумерованный список" Command="EditingCommands.ToggleNumbering" CommandTarget="{Binding ElementName=TextEditor}">
+                            <materialDesign:PackIcon Kind="FormatListNumbered"/>
                         </Button>
                     </ToolBar>
                 </ToolBarTray>
             </materialDesign:Card>
 
             <!-- Редактор текста -->
-            <Border Grid.Row="2" Background="White" CornerRadius="8" Padding="10">
-                <RichTextBox x:Name="TextEditor" BorderThickness="0" FontSize="16" Background="Transparent" SpellCheck.IsEnabled="False">
-                    <FlowDocument>
-                        <Paragraph>Выберите задачу слева, чтобы начать работу...</Paragraph>
-                    </FlowDocument>
+            <Border Grid.Row="2" 
+                    Background="{DynamicResource MaterialDesignPaper}" 
+                    BorderBrush="{DynamicResource MaterialDesignDivider}" 
+                    BorderThickness="1" 
+                    CornerRadius="4" 
+                    Margin="0,10,0,0">
+
+                <!-- Добавляем небольшую тень, чтобы область "выделялась" -->
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="10" ShadowDepth="1" Opacity="0.1"/>
+                </Border.Effect>
+
+                <RichTextBox x:Name="TextEditor" 
+                             BorderThickness="0" 
+                             FontSize="16" 
+                             Background="Transparent" 
+                             Foreground="{DynamicResource MaterialDesignBody}" 
+                             Padding="15"
+                             SpellCheck.IsEnabled="False" 
+                             TextChanged="TextEditor_TextChanged">
+                    <RichTextBox.Resources>
+                        <!-- Фикс для того, чтобы вставляемый текст тоже подстраивался под тему -->
+                        <Style TargetType="{x:Type Paragraph}">
+                            <Setter Property="Margin" Value="0"/>
+                            <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}"/>
+                        </Style>
+                    </RichTextBox.Resources>
                 </RichTextBox>
             </Border>
         </Grid>

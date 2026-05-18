@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         Title="Авторизация" Height="450" Width="400" 
-        WindowStartupLocation="CenterScreen" Background="{DynamicResource MaterialDesignPaper}"
+        WindowStartupLocation="CenterScreen" Background="Transparent"
         WindowStyle="None" AllowsTransparency="True">
 
     <Border CornerRadius="20" Background="White" BorderThickness="1" BorderBrush="#E0E0E0">
@@ -21,8 +21,13 @@
                 <PasswordBox x:Name="TxtPassword" materialDesign:HintAssist.Hint="Пароль" 
                              Style="{StaticResource MaterialDesignFloatingHintPasswordBox}" Margin="0,10"/>
 
-                <Button x:Name="BtnLogin" Content="ВОЙТИ" Margin="0,30,0,10" Click="BtnLogin_Click"/>
-                <Button Content="ВЫХОД" Style="{StaticResource MaterialDesignFlatButton}" Foreground="Gray" Click="BtnExit_Click"/>
+                <!-- Кнопки входа и регистрации -->
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,30,0,10">
+                    <Button x:Name="BtnLogin" Content="ВОЙТИ" Margin="0,0,10,0" Width="120" Click="BtnLogin_Click"/>
+                    <Button x:Name="BtnRegister" Content="РЕГИСТРАЦИЯ" Style="{StaticResource MaterialDesignOutlinedButton}" Width="140" Click="BtnRegister_Click"/>
+                </StackPanel>
+
+                <Button Content="ВЫХОД ИЗ ПРИЛОЖЕНИЯ" Style="{StaticResource MaterialDesignFlatButton}" Foreground="Gray" Margin="0,10,0,0" Click="BtnExit_Click"/>
             </StackPanel>
         </Grid>
     </Border>

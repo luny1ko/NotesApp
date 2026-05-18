@@ -1,44 +1,114 @@
-﻿using NotesApp.Models;
-using NotesApp.ViewModels; // Обязательно добавить этот using!
-using System.IO;
+﻿using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
-using System.Windows.Navigation;
-using System.Windows.Shapes;
+using NotesApp.ViewModels;
+using NotesApp.Models;
+using NotesApp.Data;
+using System.ComponentModel;
 
 namespace NotesApp
 {
     public partial class MainWindow : Window
     {
+        private bool _isDirty = false;
+        private bool _isUpdatingText = false;
+        private TaskItem? _editingTask = null;
+
         public MainWindow()
         {
             InitializeComponent();
             DataContext = new MainViewModel();
         }
 
-        // Этот метод срабатывает, когда ты кликаешь на элемент в дереве
+        private void TextEditor_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (!_isUpdatingText)
+            {
+                _isDirty = true;
+            }
+        }
+
         private void TreeView_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
         {
+            // 1. Проверка перед переключением
+            if (_isDirty && _editingTask != null)
+            {
+                var result = MessageBox.Show($"Сохранить изменения в задаче '{_editingTask.Title}'?",
+                    "Несохраненные изменения", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+
+                if (result == MessageBoxResult.Yes)
+                {
+                    SaveTaskToDb(_editingTask);
+                }
+            }
+
             var vm = (MainViewModel)this.DataContext;
-            vm.SelectedItem = e.NewValue; // Записываем выбранный объект (Проект или Задача)
+            vm.SelectedItem = e.NewValue;
 
             if (e.NewValue is TaskItem selectedTask)
             {
-                vm.SelectedTask = selectedTask; // Для обратной совместимости с редактором
+                vm.SelectedTask = selectedTask;
+                _editingTask = selectedTask;
+
                 SetRtfToEditor(selectedTask.ContentRtf);
+                _isDirty = false;
             }
             else
             {
                 vm.SelectedTask = null;
+                _editingTask = null;
+                _isUpdatingText = true;
                 TextEditor.Document.Blocks.Clear();
+                _isUpdatingText = false;
+                _isDirty = false;
             }
         }
+
+        private void BtnSave_Click(object sender, RoutedEventArgs e)
+        {
+            if (_editingTask == null) return;
+
+            SaveTaskToDb(_editingTask);
+            MessageBox.Show("Успешно сохранено!");
+        }
+
+        // ВЫНЕСЛИ СОХРАНЕНИЕ В ОТДЕЛЬНЫЙ МЕТОД ДЛЯ НАДЕЖНОСТИ
+        private void SaveTaskToDb(TaskItem task)
+        {
+            string rtf = GetRtfFromEditor();
+            task.ContentRtf = rtf; // Обновляем в памяти
+
+            using (var db = new AppDbContext())
+            {
+                db.Tasks.Update(task);
+                db.SaveChanges();
+            }
+            _isDirty = false;
+        }
+
+        private void Window_Closing(object sender, CancelEventArgs e)
+        {
+            if (_isDirty && _editingTask != null)
+            {
+                var result = MessageBox.Show($"У вас остались несохраненные изменения в задаче '{_editingTask.Title}'. Сохранить перед выходом?",
+                    "Внимание", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+
+                if (result == MessageBoxResult.Cancel)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+                else if (result == MessageBoxResult.Yes)
+                {
+                    SaveTaskToDb(_editingTask);
+                }
+            }
+        }
+
         private string GetRtfFromEditor()
         {
             TextRange range = new TextRange(TextEditor.Document.ContentStart, TextEditor.Document.ContentEnd);
@@ -49,44 +119,38 @@ namespace NotesApp
             }
         }
 
-        // Метод 2: Берем RTF-строку из базы и загружаем в редактор
         private void SetRtfToEditor(string rtfString)
         {
-            if (string.IsNullOrEmpty(rtfString))
-            {
-                TextEditor.Document.Blocks.Clear();
-                return;
-            }
-
             try
             {
-                var byteArray = Encoding.UTF8.GetBytes(rtfString);
-                using (MemoryStream ms = new MemoryStream(byteArray))
+                _isUpdatingText = true;
+                TextEditor.Document.Blocks.Clear();
+
+                if (!string.IsNullOrEmpty(rtfString))
                 {
-                    TextRange range = new TextRange(TextEditor.Document.ContentStart, TextEditor.Document.ContentEnd);
-                    range.Load(ms, DataFormats.Rtf);
+                    var byteArray = Encoding.UTF8.GetBytes(rtfString);
+                    using (MemoryStream ms = new MemoryStream(byteArray))
+                    {
+                        TextRange range = new TextRange(TextEditor.Document.ContentStart, TextEditor.Document.ContentEnd);
+                        range.Load(ms, DataFormats.Rtf);
+
+                        // ЖЕСТКИЙ ФИКС:
+                        // Берем текущий цвет текста из темы (белый или черный) и насильно применяем ко всему документу
+                        var themeForeground = FindResource("MaterialDesignBody");
+                        range.ApplyPropertyValue(TextElement.ForegroundProperty, themeForeground);
+                    }
                 }
             }
-            catch
+            catch { }
+            finally
             {
-                // Если в базе был обычный текст, а не RTF
-                TextEditor.Document.Blocks.Clear();
-                TextEditor.Document.Blocks.Add(new Paragraph(new Run(rtfString)));
+                _isUpdatingText = false;
             }
         }
 
-        private void BtnSave_Click(object sender, RoutedEventArgs e)
-        {
-            var vm = (MainViewModel)this.DataContext;
-            // Вызываем команду и передаем ей текст из редактора
-            string currentRtf = GetRtfFromEditor();
-            vm.SaveCommand.Execute(currentRtf);
-        }
         private void Tree_PreviewMouseRightButtonDown(object sender, MouseButtonEventArgs e)
         {
-            // Этот код заставляет TreeView выбирать элемент при нажатии правой кнопкой мыши
             TreeViewItem treeViewItem = VisualUpwardSearch(e.OriginalSource as DependencyObject);
-
             if (treeViewItem != null)
             {
                 treeViewItem.Focus();
@@ -95,12 +159,10 @@ namespace NotesApp
             }
         }
 
-        // Вспомогательный метод для поиска элемента дерева под мышкой
         static TreeViewItem VisualUpwardSearch(DependencyObject source)
         {
             while (source != null && !(source is TreeViewItem))
                 source = VisualTreeHelper.GetParent(source);
-
             return source as TreeViewItem;
         }
     }

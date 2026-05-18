@@ -8,6 +8,7 @@ using System.Linq;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Input;
+using MaterialDesignThemes.Wpf;
 
 namespace NotesApp.ViewModels
 {
@@ -38,12 +39,15 @@ namespace NotesApp.ViewModels
         {
             using var db = new AppDbContext();
 
+            // ЗАПОМИНАЕМ ОТКРЫТЫЕ ПАПКИ
+            var expandedProjectIds = Projects.Where(p => p.IsExpanded).Select(p => p.Id).ToList();
+
             bool isSearching = !string.IsNullOrWhiteSpace(filter);
             string? f = isSearching ? filter!.ToLower() : null;
 
-            // Загружаем проекты и задачи
-            var allProjects = db.Projects.Include(p => p.Tasks).ToList();
-
+            var allProjects = db.Projects.Include(p => p.Tasks)
+                                         .Where(p => p.UserId == Session.CurrentUserId)
+                                         .ToList();
             Projects.Clear();
 
             foreach (var proj in allProjects)
@@ -59,7 +63,11 @@ namespace NotesApp.ViewModels
                 if (!isSearching || projectMatches || filteredTasks.Any())
                 {
                     proj.Tasks = filteredTasks;
-                    proj.IsExpanded = isSearching;
+
+                    // ВОССТАНАВЛИВАЕМ СОСТОЯНИЕ ПАПОК
+                    if (isSearching) proj.IsExpanded = true;
+                    else if (expandedProjectIds.Contains(proj.Id)) proj.IsExpanded = true;
+
                     Projects.Add(proj);
                 }
             }
@@ -85,29 +93,53 @@ namespace NotesApp.ViewModels
         [RelayCommand]
         private void AddProject()
         {
-            string name = Microsoft.VisualBasic.Interaction.InputBox("Введите название проекта:", "Новый проект", "Новый проект");
-            if (string.IsNullOrWhiteSpace(name)) return;
+            // 1. Открываем наше новое красивое окно
+            var dialog = new Views.InputDialog("Введите название нового проекта:");
 
+            // 2. Если пользователь нажал ОК и ввел текст
+            if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Answer))
+            {
+                using var db = new AppDbContext();
+
+                // 3. Создаем проект, привязанный к текущему пользователю
+                var newProject = new Project
+                {
+                    Name = dialog.Answer,
+                    UserId = Session.CurrentUserId
+                };
+
+                db.Projects.Add(newProject);
+                db.SaveChanges();
+
+                // 4. Обновляем дерево (память раскрытых папок сработает)
+                LoadDataFromDb();
+            }
+        }
+
+        [RelayCommand]
+        private void Rename()
+        {
+            if (SelectedItem == null) return;
             using var db = new AppDbContext();
 
-            // Находим нашего админа в базе по имени, а не по ID
-            var currentUser = db.Users.FirstOrDefault(u => u.Username == "admin");
-
-            if (currentUser == null)
+            if (SelectedItem is Project project)
             {
-                System.Windows.MessageBox.Show("Критическая ошибка: пользователь admin не найден в базе!");
-                return;
+                var dialog = new Views.InputDialog("Введите новое имя проекта:", project.Name);
+                if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Answer))
+                {
+                    var p = db.Projects.Find(project.Id);
+                    if (p != null) { p.Name = dialog.Answer; db.SaveChanges(); }
+                }
             }
-
-            var newProject = new Project
+            else if (SelectedItem is TaskItem task)
             {
-                Name = name,
-                UserId = currentUser.Id // Используем реальный ID из базы
-            };
-
-            db.Projects.Add(newProject);
-            db.SaveChanges();
-
+                var dialog = new Views.InputDialog("Введите новое название задачи:", task.Title);
+                if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Answer))
+                {
+                    var t = db.Tasks.Find(task.Id);
+                    if (t != null) { t.Title = dialog.Answer; db.SaveChanges(); }
+                }
+            }
             LoadDataFromDb();
         }
 
@@ -115,25 +147,44 @@ namespace NotesApp.ViewModels
         private void AddTask()
         {
             using var db = new AppDbContext();
-            int targetProjectId = 0;
 
-            // Логика: если выбран проект — берем его ID. 
-            // Если выбрана задача — берем ID её проекта.
+            // 1. Пытаемся понять, куда добавлять задачу
+            int targetProjectId = 0;
             if (SelectedItem is Project p) targetProjectId = p.Id;
             else if (SelectedItem is TaskItem t) targetProjectId = t.ProjectId;
 
+            // 2. Если проект не выбран, создаем или находим папку "Без проекта" (Inbox)
             if (targetProjectId == 0)
             {
-                System.Windows.MessageBox.Show("Сначала выберите проект в дереве!");
-                return;
+                // Стало (правильно):
+                var inbox = db.Projects.FirstOrDefault(x => x.Name == "Входящие" && x.UserId == Session.CurrentUserId);
+                if (inbox == null)
+                {
+                    inbox = new Project { Name = "Входящие", UserId = Session.CurrentUserId };
+                    db.Projects.Add(inbox);
+                    db.SaveChanges();
+                }
+                targetProjectId = inbox.Id;
             }
 
-            string title = Microsoft.VisualBasic.Interaction.InputBox("Введите заголовок задачи:", "Новая задача", "Новая задача");
-            if (string.IsNullOrWhiteSpace(title)) return;
+            // 3. Вызываем наше НОВОЕ красивое окно вместо InputBox
+            var dialog = new Views.InputDialog("Введите заголовок новой задачи:");
 
-            db.Tasks.Add(new TaskItem { Title = title, ProjectId = targetProjectId, ContentRtf = "" });
-            db.SaveChanges();
-            LoadDataFromDb();
+            // Если пользователь нажал ОК и ввел текст
+            if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Answer))
+            {
+                var newTask = new TaskItem
+                {
+                    Title = dialog.Answer,
+                    ProjectId = targetProjectId,
+                    ContentRtf = ""
+                };
+
+                db.Tasks.Add(newTask);
+                db.SaveChanges();
+
+                LoadDataFromDb(); // Обновляем дерево (память раскрытых папок сработает)
+            }
         }
 
         [RelayCommand]
@@ -168,9 +219,43 @@ namespace NotesApp.ViewModels
         [RelayCommand]
         private void Logout()
         {
-            var login = new Views.LoginWindow();
-            login.Show();
-            System.Windows.Application.Current.MainWindow.Close();
+            var result = System.Windows.MessageBox.Show("Вы уверены, что хотите выйти из аккаунта?", "Выход",
+                System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+
+            if (result == System.Windows.MessageBoxResult.Yes)
+            {
+                // 1. Очищаем сессию
+                NotesApp.Models.Session.CurrentUserId = 0;
+                NotesApp.Models.Session.CurrentUserName = string.Empty;
+
+                // 2. Открываем окно входа
+                var login = new Views.LoginWindow();
+                login.Show();
+
+                // 3. Жестко ищем Главное окно и закрываем его
+                foreach (System.Windows.Window window in System.Windows.Application.Current.Windows)
+                {
+                    // Ищем окно по его типу (MainWindow)
+                    if (window is MainWindow)
+                    {
+                        window.Close();
+                        break;
+                    }
+                }
+            }
         }
+
+        [RelayCommand]
+        private void ToggleTheme()
+        {
+            var paletteHelper = new PaletteHelper();
+            var theme = paletteHelper.GetTheme();
+            theme.SetBaseTheme(theme.GetBaseTheme() == BaseTheme.Dark ? BaseTheme.Light : BaseTheme.Dark);
+            paletteHelper.SetTheme(theme);
+
+            // Оповещаем редактор, что надо обновить цвет (необязательно, если DynamicResource сработал)
+        }
+
+        public string LoggedInUser => NotesApp.Models.Session.CurrentFullName;
     }
 }

@@ -33,9 +33,13 @@ namespace NotesApp.Views
                 // Ищем пользователя в PostgreSQL
                 var dbUser = db.Users.FirstOrDefault(u => u.Username == user && u.PasswordHash == hashedPass);
 
+                // Найди место, где мы проверяем dbUser:
                 if (dbUser != null)
                 {
-                    // Если нашли — открываем главное окно
+                    NotesApp.Models.Session.CurrentUserId = dbUser.Id;
+                    NotesApp.Models.Session.CurrentUserName = dbUser.Username;
+                    NotesApp.Models.Session.CurrentFullName = dbUser.FullName; // <--- ДОБАВИЛИ ЭТО
+
                     MainWindow main = new MainWindow();
                     main.Show();
                     this.Close();
@@ -45,6 +49,13 @@ namespace NotesApp.Views
                     MessageBox.Show("Неверный логин или пароль!");
                 }
             }
+        }
+        private void BtnRegister_Click(object sender, RoutedEventArgs e)
+        {
+            this.Hide(); // Прячем окно входа
+            var regWindow = new RegisterWindow();
+            regWindow.ShowDialog();
+            this.Show(); // Показываем окно входа снова, когда регистрация закрылась
         }
 
         private void BtnExit_Click(object sender, RoutedEventArgs e)

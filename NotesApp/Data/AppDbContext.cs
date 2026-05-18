@@ -16,10 +16,9 @@ namespace NotesApp.Data
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
-            // Здесь указываем данные для входа в твой локальный PostgreSQL
-            // Поменяй Password на свой!
-            string connectionString = "Host=localhost;Port=5432;Database=NotesAppDb;Username=postgres;Password=1234";
-            optionsBuilder.UseNpgsql(connectionString);
+            // Создаем файл notes.db прямо в папке с программой
+            // Пароль в строке подключения (как просили в ТЗ)
+            optionsBuilder.UseSqlite("Data Source=notes.db;Password=MySecretPassword123;");
         }
     }
 }

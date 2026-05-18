@@ -22,8 +22,9 @@ namespace NotesApp.Data
                 // Создаем тестовые данные из ТЗ
                 var adminUser = new User
                 {
+                    FullName = "Главный Администратор", // <--- ДОБАВИЛИ ФИО
                     Username = "admin",
-                    PasswordHash = HashPassword("admin") // Хэшируем по требованиям ТЗ
+                    PasswordHash = HashPassword("admin")
                 };
 
                 var testProject = new Project
