@@ -24,34 +24,40 @@ namespace NotesApp.Views
 
         private void BtnConfirmRegister_Click(object sender, RoutedEventArgs e)
         {
-            string fullName = TxtFullName.Text; // Получаем ФИО
+            string fullName = TxtFullName.Text;
             string user = TxtNewUser.Text;
             string pass = TxtNewPass.Password;
 
+            // 1. ЗАМЕНИЛИ АЛЕРТ: Проверка на пустые поля
             if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass) || string.IsNullOrWhiteSpace(fullName))
             {
-                System.Windows.MessageBox.Show("Заполните все поля!");
+                var errorDialog = new ConfirmDialog("Пожалуйста, заполните все поля для регистрации!", "Ошибка", showOkOnly: true);
+                errorDialog.ShowDialog();
                 return;
             }
 
             using (var db = new AppDbContext())
             {
+                // 2. ЗАМЕНИЛИ АЛЕРТ: Проверка занятого логина (ТО, ЧТО НА СКРИНЕ!)
                 if (db.Users.Any(u => u.Username == user))
                 {
-                    System.Windows.MessageBox.Show("Этот логин уже занят!");
+                    var existDialog = new ConfirmDialog("Этот логин уже занят! Пожалуйста, придумайте другой.", "Логин занят", showOkOnly: true);
+                    existDialog.ShowDialog();
                     return;
                 }
 
                 var newUser = new NotesApp.Models.User
                 {
-                    FullName = fullName, // Сохраняем ФИО в базу
+                    FullName = fullName,
                     Username = user,
                     PasswordHash = DatabaseHelper.HashPassword(pass)
                 };
 
                 db.Users.Add(newUser);
                 db.SaveChanges();
-                var successDialog = new ConfirmDialog("Успешная регистрация! Теперь войдите с вашими данными.", "Успех", showOkOnly: true);
+
+                // 3. Красивый алерт успешной регистрации (уже заменили ранее)
+                var successDialog = new ConfirmDialog("Успешная регистрация! Теперь войдите со своими данными.", "Успех", showOkOnly: true);
                 successDialog.ShowDialog();
 
                 this.Close();
