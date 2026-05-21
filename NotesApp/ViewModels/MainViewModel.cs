@@ -265,7 +265,9 @@ namespace NotesApp.ViewModels
 
             if (SelectedTask != null)
             {
-                if (System.Windows.MessageBox.Show($"Удалить задачу '{SelectedTask.Title}'?", "Удаление", System.Windows.MessageBoxButton.YesNo) == System.Windows.MessageBoxResult.Yes)
+                // Заменили на кастомное окно
+                var dialog = new Views.ConfirmDialog($"Удалить задачу '{SelectedTask.Title}'?", "Удаление задачи", hideCancel: true);
+                if (dialog.ShowDialog() == true && dialog.Result == Views.ConfirmDialog.DialogResultType.Yes)
                 {
                     var t = db.Tasks.Find(SelectedTask.Id);
                     if (t != null) db.Tasks.Remove(t);
@@ -274,7 +276,9 @@ namespace NotesApp.ViewModels
             }
             else if (SelectedProject != null)
             {
-                if (System.Windows.MessageBox.Show($"Удалить проект '{SelectedProject.Name}' и ВСЕ его задачи?", "Удаление", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) == System.Windows.MessageBoxResult.Yes)
+                // Заменили на кастомное окно
+                var dialog = new Views.ConfirmDialog($"Удалить проект '{SelectedProject.Name}' и ВСЕ его задачи?", "Удаление проекта", hideCancel: true);
+                if (dialog.ShowDialog() == true && dialog.Result == Views.ConfirmDialog.DialogResultType.Yes)
                 {
                     var pToDelete = db.Projects.Include(x => x.Tasks).FirstOrDefault(x => x.Id == SelectedProject.Id);
                     if (pToDelete != null) db.Projects.Remove(pToDelete);
@@ -305,10 +309,9 @@ namespace NotesApp.ViewModels
         [RelayCommand]
         private void Logout()
         {
-            var result = System.Windows.MessageBox.Show("Вы уверены, что хотите выйти из аккаунта?", "Выход",
-                System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
+            var dialog = new Views.ConfirmDialog("Вы уверены, что хотите выйти из аккаунта?", "Выход из аккаунта", hideCancel: true);
 
-            if (result == System.Windows.MessageBoxResult.Yes)
+            if (dialog.ShowDialog() == true && dialog.Result == Views.ConfirmDialog.DialogResultType.Yes)
             {
                 Session.CurrentUserId = 0;
                 Session.CurrentUserName = string.Empty;

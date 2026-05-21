@@ -51,7 +51,9 @@ namespace NotesApp.Views
 
                 db.Users.Add(newUser);
                 db.SaveChanges();
-                System.Windows.MessageBox.Show("Успешная регистрация! Теперь войдите с вашими данными.");
+                var successDialog = new ConfirmDialog("Успешная регистрация! Теперь войдите с вашими данными.", "Успех", showOkOnly: true);
+                successDialog.ShowDialog();
+
                 this.Close();
             }
         }

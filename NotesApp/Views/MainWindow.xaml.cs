@@ -8,8 +8,9 @@ using System.Windows.Media;
 using NotesApp.ViewModels;
 using NotesApp.Models;
 using NotesApp.Data;
+using NotesApp.Views; // Подключили наши кастомные окна
 using System.ComponentModel;
-using System.Windows.Threading; // Для таймера
+using System.Windows.Threading;
 
 namespace NotesApp
 {
@@ -31,7 +32,7 @@ namespace NotesApp
 
             // 1. НАСТРАИВАЕМ ЗНАЧОК В ТРЕЕ
             _notifyIcon = new System.Windows.Forms.NotifyIcon();
-            _notifyIcon.Icon = System.Drawing.SystemIcons.Information; // Системная иконка (можно свою .ico)
+            _notifyIcon.Icon = System.Drawing.SystemIcons.Information; // Системная иконка
             _notifyIcon.Text = "Управление проектами (Работает)";
             _notifyIcon.Visible = true;
 
@@ -54,6 +55,7 @@ namespace NotesApp
             _deadlineTimer.Tick += DeadlineTimer_Tick;
             _deadlineTimer.Start();
         }
+
         // Метод принудительного закрытия в обход трея и проверок сохранения
         public void ForceClose()
         {
@@ -65,23 +67,24 @@ namespace NotesApp
         // ЛОГИКА ПРОВЕРКИ ДЕДЛАЙНОВ
         private void DeadlineTimer_Tick(object? sender, System.EventArgs e)
         {
-            if (Session.CurrentUserId == 0) return; // Если не авторизован - не проверяем
+            if (Session.CurrentUserId == 0) return;
 
             using var db = new AppDbContext();
 
-            // Ищем задачи, дедлайн которых наступает ЗАВТРА (остался 1 день)
-            var tomorrow = System.DateTime.Now.Date.AddDays(1);
+            // Расширяем диапазон: от 00:00:00 СЕГОДНЯ до 00:00:00 ПОСЛЕЗАВТРА
+            var todayStart = System.DateTime.Now.Date;        // 21.05.2026 00:00:00
+            var limitEnd = todayStart.AddDays(2);             // 23.05.2026 00:00:00
 
             var urgentTasks = db.Tasks.Where(t =>
                 t.Project.UserId == Session.CurrentUserId &&
                 t.Deadline.HasValue &&
-                t.Deadline.Value.Date == tomorrow).ToList();
+                t.Deadline.Value >= todayStart &&
+                t.Deadline.Value < limitEnd).ToList();
 
             if (urgentTasks.Any())
             {
-                // Показываем стандартное всплывающее уведомление Windows
                 _notifyIcon.ShowBalloonTip(5000, "🔥 Горят дедлайны!",
-                    $"У вас {urgentTasks.Count} задач(и), которые нужно сдать завтра!",
+                    $"У вас {urgentTasks.Count} задач(и) со сроком сдачи сегодня или завтра!",
                     System.Windows.Forms.ToolTipIcon.Warning);
             }
         }
@@ -113,9 +116,12 @@ namespace NotesApp
             // ПРОВЕРКА: Несохраненные изменения при переключении
             if (_isDirty && _editingTask != null && _editingTask.Id != selectedTask.Id)
             {
-                var result = System.Windows.MessageBox.Show($"Сохранить изменения в задаче '{_editingTask.Title}'?",
-                    "Несохраненные изменения", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-                if (result == MessageBoxResult.Yes) SaveTaskToDb(_editingTask);
+                // ИСПОЛЬЗУЕМ КРАСИВОЕ ОКНО ПОДТВЕРЖДЕНИЙ
+                var resultDialog = new ConfirmDialog($"Сохранить изменения в задаче '{_editingTask.Title}'?", "Несохраненные изменения", hideCancel: true);
+                if (resultDialog.ShowDialog() == true && resultDialog.Result == ConfirmDialog.DialogResultType.Yes)
+                {
+                    SaveTaskToDb(_editingTask);
+                }
             }
 
             _editingTask = selectedTask;
@@ -126,9 +132,7 @@ namespace NotesApp
         private void BtnSave_Click(object sender, RoutedEventArgs e)
         {
             if (_editingTask == null) return;
-
             SaveTaskToDb(_editingTask);
-            
         }
 
         // ВЫНЕСЛИ СОХРАНЕНИЕ В ОТДЕЛЬНЫЙ МЕТОД ДЛЯ НАДЕЖНОСТИ
@@ -145,50 +149,48 @@ namespace NotesApp
             }
             _isDirty = false;
 
-            // ВМЕСТО MESSAGEBOX ВЫЗЫВАЕМ СНЭКБАР (ТОСТ)
+            // ВЫЗЫВАЕМ КРАСИВЫЙ СНЭКБАР (ТОСТ)
             var vm = (MainViewModel)this.DataContext;
             vm.Notifications.Enqueue("Изменения успешно сохранены!");
         }
 
         private void Window_Closing(object sender, CancelEventArgs e)
         {
+            // ЖЕСТКИЙ ФИКС: Если мы выходим из аккаунта — трей не спрашиваем вообще!
+            if (IsLoggingOut)
+            {
+                _notifyIcon.Dispose();
+                return;
+            }
+
             // 1. Проверка несохраненного текста
             if (_isDirty && _editingTask != null)
             {
-                if (IsLoggingOut)
-                {
-                    _notifyIcon.Dispose(); // Убиваем иконку в трее
-                    return; // Закрываем окно СРАЗУ без лишних вопросов!
-                }
-                var result = System.Windows.MessageBox.Show($"У вас остались несохраненные изменения в задаче '{_editingTask.Title}'. Сохранить перед выходом?",
-                    "Внимание", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+                // ИСПОЛЬЗУЕМ КРАСИВОЕ ОКНО ПОДТВЕРЖДЕНИЙ
+                var resultDialog = new ConfirmDialog($"У вас остались несохраненные изменения в задаче '{_editingTask.Title}'. Сохранить перед выходом?", "Внимание", hideCancel: true);
 
-                if (result == MessageBoxResult.Cancel)
-                {
-                    e.Cancel = true;
-                    return;
-                }
-                else if (result == MessageBoxResult.Yes)
+                if (resultDialog.ShowDialog() == true && resultDialog.Result == ConfirmDialog.DialogResultType.Yes)
                 {
                     SaveTaskToDb(_editingTask);
                 }
             }
 
             // 2. ВОПРОС: ЗАКРЫТЬ ИЛИ СВЕРНУТЬ В ТРЕЙ? (Из правок Шефа)
-            var trayResult = System.Windows.MessageBox.Show("Свернуть приложение в системный трей? (Нажмите 'Нет', чтобы выйти полностью)",
-                "Выход", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            // ИСПОЛЬЗУЕМ КРАСИВОЕ ОКНО ПОДТВЕРЖДЕНИЙ
+            var trayDialog = new ConfirmDialog("Свернуть приложение в системный трей?\n(Нажмите 'Нет', чтобы выйти полностью)", "Выход");
+            trayDialog.ShowDialog();
 
-            if (trayResult == MessageBoxResult.Cancel)
+            if (trayDialog.Result == ConfirmDialog.DialogResultType.Cancel)
             {
                 e.Cancel = true; // Отменяем закрытие
             }
-            else if (trayResult == MessageBoxResult.Yes)
+            else if (trayDialog.Result == ConfirmDialog.DialogResultType.Yes)
             {
                 e.Cancel = true; // Отменяем закрытие окна
                 this.Hide();     // Прячем окно
                 _notifyIcon.ShowBalloonTip(3000, "WorkNotes", "Приложение свернуто и следит за дедлайнами", System.Windows.Forms.ToolTipIcon.Info);
             }
-            else
+            else if (trayDialog.Result == ConfirmDialog.DialogResultType.No)
             {
                 // Если 'Нет' - полностью закрываем
                 _notifyIcon.Dispose(); // Убираем значок из трея
@@ -201,7 +203,6 @@ namespace NotesApp
             TextRange range = new TextRange(TextEditor.Document.ContentStart, TextEditor.Document.ContentEnd);
             using (MemoryStream ms = new MemoryStream())
             {
-                // ДОБАВИЛИ System.Windows.
                 range.Save(ms, System.Windows.DataFormats.Rtf);
                 return Encoding.UTF8.GetString(ms.ToArray());
             }
@@ -220,7 +221,6 @@ namespace NotesApp
                     using (MemoryStream ms = new MemoryStream(byteArray))
                     {
                         TextRange range = new TextRange(TextEditor.Document.ContentStart, TextEditor.Document.ContentEnd);
-                        // ДОБАВИЛИ System.Windows.
                         range.Load(ms, System.Windows.DataFormats.Rtf);
                     }
                 }
@@ -249,23 +249,21 @@ namespace NotesApp
                 source = VisualTreeHelper.GetParent(source);
             return source as TreeViewItem;
         }
-        // Логика для кнопки H1 (Крупный жирный шрифт)
+
+        // Логика для кнопки H1 (Крупный шрифт)
         private void BtnH1_Click(object sender, RoutedEventArgs e)
         {
             if (TextEditor.Selection != null && !TextEditor.Selection.IsEmpty)
             {
-                // Проверяем текущий размер выделенного текста
                 var currentSize = TextEditor.Selection.GetPropertyValue(TextElement.FontSizeProperty);
 
                 if (currentSize is double size && size == 24.0)
                 {
-                    // ВЫКЛЮЧАЕМ заголовок (возвращаем размер 16 и обычный шрифт)
                     TextEditor.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 16.0);
                     TextEditor.Selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Normal);
                 }
                 else
                 {
-                    // ВКЛЮЧАЕМ заголовок H1
                     TextEditor.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 24.0);
                     TextEditor.Selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Bold);
                 }
@@ -273,6 +271,7 @@ namespace NotesApp
             }
         }
 
+        // Логика для кнопки H2 (Средний шрифт)
         private void BtnH2_Click(object sender, RoutedEventArgs e)
         {
             if (TextEditor.Selection != null && !TextEditor.Selection.IsEmpty)
@@ -281,24 +280,23 @@ namespace NotesApp
 
                 if (currentSize is double size && size == 18.0)
                 {
-                    // ВЫКЛЮЧАЕМ заголовок H2
                     TextEditor.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 16.0);
                     TextEditor.Selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Normal);
                 }
                 else
                 {
-                    // ВКЛЮЧАЕМ заголовок H2
                     TextEditor.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 18.0);
                     TextEditor.Selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Bold);
                 }
                 _isDirty = true;
             }
         }
+
         // Клик по кнопке "Горящие дедлайны"
         private void ToggleUrgent_Click(object sender, MouseButtonEventArgs e)
         {
             var vm = (MainViewModel)this.DataContext;
-            vm.ToggleUrgentFilter(); // Вызываем метод напрямую без посредников!
+            vm.ToggleUrgentFilter();
         }
     }
 }
