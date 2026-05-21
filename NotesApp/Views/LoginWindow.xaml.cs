@@ -46,7 +46,7 @@ namespace NotesApp.Views
                 }
                 else
                 {
-                    MessageBox.Show("Неверный логин или пароль!");
+                    System.Windows.MessageBox.Show("Неверный логин или пароль!");
                 }
             }
         }
@@ -60,7 +60,15 @@ namespace NotesApp.Views
 
         private void BtnExit_Click(object sender, RoutedEventArgs e)
         {
-            Application.Current.Shutdown();
+            System.Windows.Application.Current.Shutdown();
+        }
+
+        private void Window_KeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key == System.Windows.Input.Key.Enter)
+            {
+                BtnLogin_Click(this, new RoutedEventArgs()); // Имитируем клик по войти
+            }
         }
     }
 }

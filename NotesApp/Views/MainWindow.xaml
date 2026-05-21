@@ -9,7 +9,7 @@
         TextOptions.TextRenderingMode="Auto"
         Background="{DynamicResource MaterialDesignPaper}"
         FontFamily="{DynamicResource MaterialDesignFont}"
-        Title="Управление проектами" Height="700" Width="1366" WindowStartupLocation="CenterScreen"
+        Title="Управление проектами" Height="760" Width="1366" WindowStartupLocation="CenterScreen"
         Closing="Window_Closing">
 
     <materialDesign:DialogHost>
@@ -50,6 +50,13 @@
                                 <TextBlock Text="Мои проекты"/>
                             </StackPanel>
                         </ListBoxItem>
+                        <!-- КНОПКА БЫСТРОГО ПЕРЕХОДА К ДЕДЛАЙНАМ -->
+                        <ListBoxItem Padding="10" Margin="0,5" PreviewMouseLeftButtonDown="ToggleUrgent_Click">
+                            <StackPanel Orientation="Horizontal">
+                                <materialDesign:PackIcon Kind="AlertCircleOutline" Width="20" Height="20" Margin="0,0,15,0" Foreground="Orange"/>
+                                <TextBlock Text="Горящие дедлайны" FontWeight="SemiBold"/>
+                            </StackPanel>
+                        </ListBoxItem>
                         <ListBoxItem Padding="10" Margin="0,5">
                             <ListBoxItem.InputBindings>
                                 <MouseBinding MouseAction="LeftClick" Command="{Binding ToggleThemeCommand}"/>
@@ -82,7 +89,7 @@
                     </Grid.RowDefinitions>
 
                     <StackPanel Orientation="Horizontal" Grid.Row="0" Margin="0,0,0,10" HorizontalAlignment="Left">
-                        <TextBlock Text="ПРОЕКТЫ" FontWeight="Bold" Foreground="Gray" VerticalAlignment="Center"/>
+                        <TextBlock Text="ПРОЕКТЫ" FontWeight="Bold" Foreground="#8E8E93" VerticalAlignment="Center"/>
                         <Button Style="{StaticResource MaterialDesignIconForegroundButton}" Width="30" Height="30" Command="{Binding AddProjectCommand}" ToolTip="Добавить проект">
                             <materialDesign:PackIcon Kind="Plus"/>
                         </Button>
@@ -95,10 +102,10 @@
                              materialDesign:TextFieldAssist.HasClearButton="True"/>
 
                     <!-- Список проектов (без дерева!) -->
-                    <ListBox Grid.Row="2" Margin="0,10,0,0" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}" BorderThickness="0">
+                    <ListBox Grid.Row="2" HorizontalContentAlignment="Stretch" Margin="0,10,0,0" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}" BorderThickness="0">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
-                                <Grid Width="240">
+                                <Grid HorizontalAlignment="Stretch">
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto"/>
@@ -107,7 +114,7 @@
                                     <!-- Имя и (Счетчик) -->
                                     <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                                         <Run Text="{Binding Name}" FontWeight="Bold"/>
-                                        <Run Text=" (" Foreground="Gray"/><Run Text="{Binding Tasks.Count, Mode=OneWay}" Foreground="Gray"/><Run Text=")" Foreground="Gray"/>
+                                        <Run Text=" (" Foreground="#8E8E93"/><Run Text="{Binding Tasks.Count, Mode=OneWay}" Foreground="Gray"/><Run Text=")" Foreground="Gray"/>
                                     </TextBlock>
 
                                     <!-- Кнопка + -->
@@ -140,14 +147,14 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <TextBlock Grid.Row="0" Text="ЗАДАЧИ В ПРОЕКТЕ" FontWeight="Bold" Foreground="Gray" Margin="0,0,0,10"/>
+                    <TextBlock Grid.Row="0" Text="ЗАДАЧИ В ПРОЕКТЕ" FontWeight="Bold" Foreground="#8E8E93" Margin="0,0,0,10"/>
 
                     <ListBox Grid.Row="1" ItemsSource="{Binding FilteredTasks}" SelectedItem="{Binding SelectedTask}" SelectionChanged="ListBox_SelectedTaskChanged" BorderThickness="0">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Margin="0,5">
                                     <TextBlock Text="{Binding Title}" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
-                                    <TextBlock Text="{Binding CreatedAt, StringFormat='dd.MM.yyyy HH:mm'}" FontSize="11" Foreground="Gray"/>
+                                    <TextBlock Text="{Binding CreatedAt, StringFormat='dd.MM.yyyy HH:mm'}" FontSize="11" Foreground="#8E8E93"/>
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
@@ -164,12 +171,16 @@
             <!-- Сплиттер 3 -->
             <GridSplitter Grid.Column="5" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"/>
 
-            <!-- ================= 4. ПАНЕЛЬ РЕДАКТОРА ================= -->
             <Grid Grid.Column="6" Margin="20">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
+                    <!-- 0: Шапка -->
                     <RowDefinition Height="Auto"/>
+                    <!-- 1: Дедлайн и Теги -->
+                    <RowDefinition Height="Auto"/>
+                    <!-- 2: Тулбар (кнопки B I U) -->
                     <RowDefinition Height="*"/>
+                    <!-- 3: Сам редактор (занимает всё оставшееся место) -->
                 </Grid.RowDefinitions>
 
                 <!-- Шапка редактора -->
@@ -181,9 +192,33 @@
                     </StackPanel>
                 </Grid>
 
-                <materialDesign:Card Grid.Row="1" Padding="5" Margin="0,0,0,15" Visibility="{Binding EditorVisibility}">
+                <!-- Дедлайн и Теги -->
+                <Grid Grid.Row="1" Margin="0,0,0,10" Visibility="{Binding EditorVisibility}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- ИСПРАВИЛИ: Календарик Дедлайна (поставили стиль Outlined) -->
+                    <DatePicker Grid.Column="0" Width="160" Margin="0,0,20,0"
+                                materialDesign:HintAssist.Hint="Срок сдачи"
+                                Style="{StaticResource MaterialDesignOutlinedDatePicker}"
+                                SelectedDate="{Binding SelectedTask.Deadline, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+                    <!-- ИСПРАВИЛИ: Ввод тегов (поставили стиль Outlined) -->
+                    <TextBox Grid.Column="1" 
+                             Style="{StaticResource MaterialDesignOutlinedTextBox}"
+                             materialDesign:HintAssist.Hint="Теги (через запятую)"
+                             Text="{Binding SelectedTask.Tags, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                </Grid>
+
+                <!-- Тулбар -->
+                <materialDesign:Card Grid.Row="2" Padding="5" Margin="0,0,0,15" Visibility="{Binding EditorVisibility}">
                     <ToolBarTray Background="Transparent">
                         <ToolBar Style="{DynamicResource MaterialDesignToolBar}" Background="Transparent">
+                            <Button Content="H1" ToolTip="Заголовок 1" FontWeight="Bold" FontSize="16" Click="BtnH1_Click"/>
+                            <Button Content="H2" ToolTip="Заголовок 2" FontWeight="Bold" FontSize="14" Click="BtnH2_Click"/>
+                            <Separator/>
                             <Button ToolTip="Жирный" Command="EditingCommands.ToggleBold" CommandTarget="{Binding ElementName=TextEditor}">
                                 <materialDesign:PackIcon Kind="FormatBold"/>
                             </Button>
@@ -204,21 +239,29 @@
                     </ToolBarTray>
                 </materialDesign:Card>
 
-                <!-- Редактор текста с выравниванием по левому верхнему краю и белым фоном в светлой теме -->
-                <Border Grid.Row="2" Background="{DynamicResource MaterialDesignPaper}" BorderBrush="{DynamicResource MaterialDesignDivider}" BorderThickness="1" CornerRadius="4" Visibility="{Binding EditorVisibility}">
+                <!-- Редактор текста -->
+                <Border Grid.Row="3" Background="{DynamicResource MaterialDesignPaper}" BorderBrush="{DynamicResource MaterialDesignDivider}" BorderThickness="1" CornerRadius="4" Visibility="{Binding EditorVisibility}">
                     <RichTextBox x:Name="TextEditor" BorderThickness="0" FontSize="16" Background="Transparent" Foreground="{DynamicResource MaterialDesignBody}" Padding="15" 
                                  VerticalContentAlignment="Top" HorizontalContentAlignment="Left"
                                  SpellCheck.IsEnabled="False" TextChanged="TextEditor_TextChanged">
                         <RichTextBox.Resources>
+                            <!-- ФИКС ЦВЕТА ШРИФТА ДЛЯ СВЕТЛОЙ/ТЕМНОЙ ТЕМЫ: Насильно красим текст в цвет темы при рендере -->
                             <Style TargetType="{x:Type Paragraph}">
                                 <Setter Property="Margin" Value="0"/>
+                                <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}"/>
+                            </Style>
+                            <Style TargetType="{x:Type Run}">
+                                <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}"/>
+                            </Style>
+                            <Style TargetType="{x:Type Span}">
+                                <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}"/>
                             </Style>
                         </RichTextBox.Resources>
                     </RichTextBox>
                 </Border>
 
-                <!-- ПЛЕЙСХОЛДЕР (Если задача не выбрана) -->
-                <StackPanel Grid.Row="2" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding PlaceholderVisibility}">
+                <!-- ПЛЕЙСХОЛДЕР -->
+                <StackPanel Grid.Row="3" VerticalAlignment="Center" HorizontalAlignment="Center" Visibility="{Binding PlaceholderVisibility}">
                     <materialDesign:PackIcon Kind="FileDocumentOutline" Width="100" Height="100" Foreground="LightGray" HorizontalAlignment="Center" Margin="0,0,0,20"/>
                     <TextBlock Text="Добро пожаловать!" FontSize="24" FontWeight="Bold" Foreground="Gray" HorizontalAlignment="Center"/>
                     <TextBlock Text="Выберите проект и задачу слева, чтобы начать работу." FontSize="16" Foreground="Gray" HorizontalAlignment="Center" Margin="0,10,0,0"/>

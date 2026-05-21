@@ -30,7 +30,7 @@ namespace NotesApp.Views
 
             if (string.IsNullOrWhiteSpace(user) || string.IsNullOrWhiteSpace(pass) || string.IsNullOrWhiteSpace(fullName))
             {
-                MessageBox.Show("Заполните все поля!");
+                System.Windows.MessageBox.Show("Заполните все поля!");
                 return;
             }
 
@@ -38,7 +38,7 @@ namespace NotesApp.Views
             {
                 if (db.Users.Any(u => u.Username == user))
                 {
-                    MessageBox.Show("Этот логин уже занят!");
+                    System.Windows.MessageBox.Show("Этот логин уже занят!");
                     return;
                 }
 
@@ -51,7 +51,7 @@ namespace NotesApp.Views
 
                 db.Users.Add(newUser);
                 db.SaveChanges();
-                MessageBox.Show("Успешная регистрация! Теперь войдите с вашими данными.");
+                System.Windows.MessageBox.Show("Успешная регистрация! Теперь войдите с вашими данными.");
                 this.Close();
             }
         }
