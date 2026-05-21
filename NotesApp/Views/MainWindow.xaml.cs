@@ -32,38 +32,23 @@ namespace NotesApp
             }
         }
 
-        private void TreeView_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+        private void ListBox_SelectedTaskChanged(object sender, SelectionChangedEventArgs e)
         {
-            // 1. Проверка перед переключением
-            if (_isDirty && _editingTask != null)
-            {
-                var result = MessageBox.Show($"Сохранить изменения в задаче '{_editingTask.Title}'?",
-                    "Несохраненные изменения", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-
-                if (result == MessageBoxResult.Yes)
-                {
-                    SaveTaskToDb(_editingTask);
-                }
-            }
-
             var vm = (MainViewModel)this.DataContext;
-            vm.SelectedItem = e.NewValue;
+            var selectedTask = vm.SelectedTask; // Берем задачу из ViewModel
 
-            if (e.NewValue is TaskItem selectedTask)
+            if (selectedTask != null)
             {
-                vm.SelectedTask = selectedTask;
+                // ПРОВЕРКА: Несохраненные изменения при переключении
+                if (_isDirty && _editingTask != null && _editingTask.Id != selectedTask.Id)
+                {
+                    var result = MessageBox.Show($"Сохранить изменения в задаче '{_editingTask.Title}'?",
+                        "Несохраненные изменения", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+                    if (result == MessageBoxResult.Yes) SaveTaskToDb(_editingTask);
+                }
+
                 _editingTask = selectedTask;
-
                 SetRtfToEditor(selectedTask.ContentRtf);
-                _isDirty = false;
-            }
-            else
-            {
-                vm.SelectedTask = null;
-                _editingTask = null;
-                _isUpdatingText = true;
-                TextEditor.Document.Blocks.Clear();
-                _isUpdatingText = false;
                 _isDirty = false;
             }
         }
