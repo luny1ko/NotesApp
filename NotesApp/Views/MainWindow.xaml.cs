@@ -222,6 +222,9 @@ namespace NotesApp
                     {
                         TextRange range = new TextRange(TextEditor.Document.ContentStart, TextEditor.Document.ContentEnd);
                         range.Load(ms, System.Windows.DataFormats.Rtf);
+
+                        // МАГИЯ ЗДЕСЬ: Пробегаемся по загруженному документу и убиваем жесткие цвета!
+                        ClearHardcodedColors(TextEditor.Document);
                     }
                 }
             }
@@ -297,6 +300,41 @@ namespace NotesApp
         {
             var vm = (MainViewModel)this.DataContext;
             vm.ToggleUrgentFilter();
+        }
+        // --- МЕТОДЫ ДЛЯ СБРОСА ЖЕСТКИХ ЦВЕТОВ RTF ---
+        private void ClearHardcodedColors(FlowDocument doc)
+        {
+            foreach (var block in doc.Blocks)
+            {
+                ClearElementColors(block);
+            }
+        }
+
+        private void ClearElementColors(TextElement element)
+        {
+            if (element == null) return;
+
+            element.ClearValue(TextElement.ForegroundProperty);
+            element.ClearValue(TextElement.BackgroundProperty);
+
+            if (element is Paragraph p)
+            {
+                foreach (var inline in p.Inlines) ClearElementColors(inline);
+            }
+            else if (element is Span span) // Underline наследуется от Span, так что он тоже очистится!
+            {
+                // Если RTF жестко задал цвет самой линии подчеркивания - стираем и его
+                if (span is Underline) span.ClearValue(Inline.TextDecorationsProperty);
+
+                foreach (var inline in span.Inlines) ClearElementColors(inline);
+            }
+            else if (element is List list)
+            {
+                foreach (var listItem in list.ListItems)
+                {
+                    foreach (var block in listItem.Blocks) ClearElementColors(block);
+                }
+            }
         }
     }
 }
