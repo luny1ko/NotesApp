@@ -296,8 +296,15 @@ namespace NotesApp.ViewModels
         {
             var paletteHelper = new PaletteHelper();
             var theme = paletteHelper.GetTheme();
-            theme.SetBaseTheme(theme.GetBaseTheme() == BaseTheme.Dark ? BaseTheme.Light : BaseTheme.Dark);
+
+            bool isCurrentlyDark = theme.GetBaseTheme() == BaseTheme.Dark;
+            var newTheme = isCurrentlyDark ? BaseTheme.Light : BaseTheme.Dark;
+
+            theme.SetBaseTheme(newTheme);
             paletteHelper.SetTheme(theme);
+
+            // СОХРАНЯЕМ ВЫБОР В ФАЙЛ
+            System.IO.File.WriteAllText("theme.config", newTheme == BaseTheme.Dark ? "Dark" : "Light");
         }
 
         public void ToggleUrgentFilter()

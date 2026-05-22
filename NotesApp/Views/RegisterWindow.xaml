@@ -4,7 +4,8 @@
         xmlns:materialDesign="http://materialdesigninxaml.net/winfx/xaml/themes"
         Title="Регистрация" Height="400" Width="350" 
         WindowStartupLocation="CenterScreen" Background="Transparent"
-        WindowStyle="None" AllowsTransparency="True">
+        WindowStyle="None" AllowsTransparency="True"
+        TextElement.Foreground="{DynamicResource MaterialDesignBody}">
 
     <Border CornerRadius="20" Background="{DynamicResource MaterialDesignPaper}" BorderThickness="1" BorderBrush="{DynamicResource MaterialDesignDivider}">
         <Grid Margin="30">
