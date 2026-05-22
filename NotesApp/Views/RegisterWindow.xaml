@@ -6,7 +6,7 @@
         WindowStartupLocation="CenterScreen" Background="Transparent"
         WindowStyle="None" AllowsTransparency="True">
 
-    <Border CornerRadius="20" Background="White" BorderThickness="1" BorderBrush="#E0E0E0">
+    <Border CornerRadius="20" Background="{DynamicResource MaterialDesignPaper}" BorderThickness="1" BorderBrush="{DynamicResource MaterialDesignDivider}">
         <Grid Margin="30">
             <StackPanel VerticalAlignment="Center">
                 <TextBlock Text="Регистрация" FontSize="24" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,0,0,20"/>

@@ -7,7 +7,8 @@
         WindowStyle="None" AllowsTransparency="True"
         KeyDown="Window_KeyDown">
 
-    <Border CornerRadius="20" Background="White" BorderThickness="1" BorderBrush="#E0E0E0">
+    
+    <Border CornerRadius="20" Background="{DynamicResource MaterialDesignPaper}" BorderThickness="1" BorderBrush="{DynamicResource MaterialDesignDivider}">
         <Grid Margin="30">
             <StackPanel VerticalAlignment="Center">
                 <materialDesign:PackIcon Kind="Lock" Width="60" Height="60" 

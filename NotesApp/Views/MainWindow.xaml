@@ -97,8 +97,10 @@
                     </StackPanel>
 
                     <!-- Поиск с кнопкой X (Очистить) -->
+                    <!-- ИСПРАВЛЕНО: Добавили умный цвет для подсказки HintAssist.Foreground -->
                     <TextBox Grid.Row="1" Style="{StaticResource MaterialDesignOutlinedTextBox}" 
                              materialDesign:HintAssist.Hint="Поиск (сквозной)..." 
+                             materialDesign:HintAssist.Foreground="{DynamicResource MaterialDesignBody}"
                              Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
                              materialDesign:TextFieldAssist.HasClearButton="True"/>
 
@@ -246,7 +248,7 @@
                                  VerticalContentAlignment="Top" HorizontalContentAlignment="Left"
                                  SpellCheck.IsEnabled="False" TextChanged="TextEditor_TextChanged">
                         <RichTextBox.Resources>
-                            <!-- ФИКС ЦВЕТА ШРИФТА ДЛЯ СВЕТЛОЙ/ТЕМНОЙ ТЕМЫ: Насильно красим текст в цвет темы при рендере -->
+                            <!-- 1. Красим обычные абзацы и текст -->
                             <Style TargetType="{x:Type Paragraph}">
                                 <Setter Property="Margin" Value="0"/>
                                 <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}"/>
@@ -256,6 +258,23 @@
                             </Style>
                             <Style TargetType="{x:Type Span}">
                                 <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}"/>
+                            </Style>
+
+                            <!-- 2. ЖЕСТКИЙ ФИКС ДЛЯ ПОДЧЕРКИВАНИЯ (Пункт из твоего кек-бага) -->
+                            <!-- Мы заставляем линию подчеркивания всегда рисоваться цветом темы -->
+                            <Style TargetType="{x:Type Underline}">
+                                <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}"/>
+                                <Setter Property="TextDecorations">
+                                    <Setter.Value>
+                                        <TextDecorationCollection>
+                                            <TextDecoration Location="Underline">
+                                                <TextDecoration.Pen>
+                                                    <Pen Brush="{DynamicResource MaterialDesignBody}" Thickness="1"/>
+                                                </TextDecoration.Pen>
+                                            </TextDecoration>
+                                        </TextDecorationCollection>
+                                    </Setter.Value>
+                                </Setter>
                             </Style>
                         </RichTextBox.Resources>
                     </RichTextBox>

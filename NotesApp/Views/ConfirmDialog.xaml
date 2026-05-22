@@ -6,7 +6,7 @@
         WindowStyle="None" AllowsTransparency="True" Background="Transparent"
         TextElement.Foreground="{DynamicResource MaterialDesignBody}">
 
-    <Border CornerRadius="20" Background="White" BorderThickness="1" BorderBrush="#E0E0E0">
+    <Border CornerRadius="20" Background="{DynamicResource MaterialDesignPaper}" BorderThickness="1" BorderBrush="{DynamicResource MaterialDesignDivider}">
         <Grid Margin="20">
             <Grid.RowDefinitions>
                 <RowDefinition Height="*"/>
@@ -20,8 +20,20 @@
             <!-- Кнопки управления -->
             <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">
                 <Button x:Name="BtnYes" Content="ДА" Margin="5,0" Width="90" Click="BtnYes_Click"/>
-                <Button x:Name="BtnNo" Content="НЕТ" Margin="5,0" Width="90" Style="{StaticResource MaterialDesignOutlinedButton}" Click="BtnNo_Click"/>
-                <Button x:Name="BtnCancel" Content="ОТМЕНА" Margin="5,0" Width="90" Style="{StaticResource MaterialDesignFlatButton}" Click="BtnCancel_Click"/>
+
+                <!-- ИСПРАВЛЕНО: Добавили умный Foreground и BorderBrush -->
+                <Button x:Name="BtnNo" Content="НЕТ" Margin="5,0" Width="90" 
+                        Style="{StaticResource MaterialDesignOutlinedButton}" 
+                        Foreground="{DynamicResource MaterialDesignBody}" 
+                        BorderBrush="{DynamicResource MaterialDesignBody}" 
+                        Click="BtnNo_Click"/>
+
+                <!-- ИСПРАВЛЕНО: Добавили умный Foreground -->
+                <Button x:Name="BtnCancel" Content="ОТМЕНА" Margin="5,0" Width="90" 
+                        Style="{StaticResource MaterialDesignFlatButton}" 
+                        Foreground="{DynamicResource MaterialDesignBody}" 
+                        Click="BtnCancel_Click"/>
+
                 <Button x:Name="BtnOk" Content="ОК" Margin="5,0" Width="100" Click="BtnOk_Click" Visibility="Collapsed"/>
             </StackPanel>
         </Grid>
