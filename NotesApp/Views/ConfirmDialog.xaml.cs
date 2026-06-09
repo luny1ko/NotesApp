@@ -47,7 +47,10 @@ namespace NotesApp.Views
         private void BtnNo_Click(object sender, RoutedEventArgs e)
         {
             Result = DialogResultType.No;
-            DialogResult = false;
+
+            // БЫЛО: DialogResult = false;
+            // СТАЛО (ФИКС):
+            DialogResult = true; // Говорим программе, что выбор сделан успешно!
         }
 
         private void BtnCancel_Click(object sender, RoutedEventArgs e)

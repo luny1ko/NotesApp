@@ -1,4 +1,6 @@
-﻿using System;
+﻿using NotesApp.Data;
+using NotesApp.Models;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -11,7 +13,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
-using NotesApp.Data;
 
 namespace NotesApp.Views
 {
@@ -55,6 +56,12 @@ namespace NotesApp.Views
 
                 db.Users.Add(newUser);
                 db.SaveChanges();
+
+                // СРАЗУ ЗАПОМИНАЕМ ДАННЫЕ В СЕССИЮ ПРИ РЕГИСТРАЦИИ
+                Session.CurrentUserId = newUser.Id;
+                Session.CurrentUserName = newUser.Username;
+                Session.CurrentFullName = newUser.FullName;
+                Session.CurrentPasswordHash = newUser.PasswordHash; // <-- ЗАПОМИНАЕМ ХЭШ ПАРОЛЯ
 
                 // 3. Красивый алерт успешной регистрации (уже заменили ранее)
                 var successDialog = new ConfirmDialog("Успешная регистрация! Теперь войдите со своими данными.", "Успех", showOkOnly: true);

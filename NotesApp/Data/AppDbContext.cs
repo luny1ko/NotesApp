@@ -16,9 +16,8 @@ namespace NotesApp.Data
 
         protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         {
-            // Создаем файл notes.db прямо в папке с программой
-            // Пароль в строке подключения (как просили в ТЗ)
-            optionsBuilder.UseSqlite("Data Source=notes.db;Password=MySecretPassword123;");
+            // Теперь путь берется из сессии (Может быть сетевым диском!)
+            optionsBuilder.UseSqlite($"Data Source={NotesApp.Models.Session.CurrentDbPath};Password=MySecretPassword123;");
         }
     }
 }

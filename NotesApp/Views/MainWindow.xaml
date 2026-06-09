@@ -9,7 +9,10 @@
         TextOptions.TextRenderingMode="Auto"
         Background="{DynamicResource MaterialDesignPaper}"
         FontFamily="{DynamicResource MaterialDesignFont}"
-        Title="Управление проектами" Height="760" Width="1366" WindowStartupLocation="CenterScreen"
+        Title="Управление проектами" 
+        Height="760" Width="1366" 
+        MinWidth="1050" MinHeight="650" 
+        WindowStartupLocation="CenterScreen"
         Closing="Window_Closing">
 
     <materialDesign:DialogHost>
@@ -44,29 +47,120 @@
                         <TextBlock Text="{Binding LoggedInUser}" TextTrimming="CharacterEllipsis" Foreground="White" FontSize="18" FontWeight="SemiBold" HorizontalAlignment="Center" Margin="0,10,0,0"/>
                     </StackPanel>
                     <ListBox Grid.Row="1" Background="Transparent" Foreground="White" Margin="10,0" BorderThickness="0">
-                        <ListBoxItem Padding="10" Margin="0,5">
-                            <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon Kind="FolderOutline" Width="20" Height="20" Margin="0,0,15,0"/>
-                                <TextBlock Text="Мои проекты"/>
+
+                        <!-- 1. АККОРДЕОН: ЛИЧНЫЕ ПРОЕКТЫ (БД) -->
+                        <Expander Header="Мои проекты" Foreground="White" Background="Transparent" BorderThickness="0" Margin="0,5" IsExpanded="True">
+                            <StackPanel Margin="15,5,0,0">
+                                <!-- Список личных баз данных текущего пользователя -->
+                                <ItemsControl ItemsSource="{Binding PersonalDbs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{Binding Name}" 
+                                                    Command="{Binding DataContext.SwitchDbCommand, RelativeSource={RelativeSource AncestorType=Window}}" 
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource MaterialDesignFlatButton}" 
+                                                    Foreground="LightBlue" 
+                                                    HorizontalAlignment="Left"
+                                                    Margin="0,2" Padding="5,2"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Кнопка создания личной базы -->
+                                <Button Command="{Binding CreatePersonalDbCommand}" 
+                                        Style="{StaticResource MaterialDesignFlatButton}" 
+                                        Foreground="LightGreen" 
+                                        HorizontalAlignment="Left" 
+                                        Margin="0,5,0,0" Padding="5,2">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="Plus" Width="16" Height="16" Margin="0,0,5,0"/>
+                                        <TextBlock Text="Создать личную БД..." FontSize="12" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </StackPanel>
-                        </ListBoxItem>
-                        <!-- КНОПКА БЫСТРОГО ПЕРЕХОДА К ДЕДЛАЙНАМ -->
+                        </Expander>
+
+                        <!-- КНОПКА ГОРЯЩИХ ДЕДЛАЙНОВ -->
+                        <!-- КНОПКА БЫСТРОГО ПЕРЕХОДА К ДЕДЛАЙНАМ (С УМНЫМ ТУМБЛЕРОМ) -->
                         <ListBoxItem Padding="10" Margin="0,5" PreviewMouseLeftButtonDown="ToggleUrgent_Click">
-                            <!-- ВНИМАНИЕ: Здесь больше нет тегов <ListBoxItem.InputBindings>! Удали их, если они остались! -->
+                            <!-- СТИЛЬ ДЛЯ КНОПКИ: Красивая подсветка при активации -->
+                            <ListBoxItem.Style>
+                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource MaterialDesignListBoxItem}">
+                                    <Setter Property="Background" Value="Transparent"/>
+                                    <Style.Triggers>
+                                        <!-- Если режим "Горящих дедлайнов" включен (ShowOnlyUrgent == True) -->
+                                        <DataTrigger Binding="{Binding ShowOnlyUrgent}" Value="True">
+                                            <Setter Property="Background" Value="#25FF8C00"/>
+                                            <!-- Оранжевая полупрозрачная подсветка -->
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ListBoxItem.Style>
+
                             <StackPanel Orientation="Horizontal">
-                                <materialDesign:PackIcon Kind="AlertCircleOutline" Width="20" Height="20" Margin="0,0,15,0" Foreground="Orange"/>
+                                <!-- СТИЛЬ ДЛЯ ИКОНКИ: Меняет вид и цвет на тревожно-красный -->
+                                <materialDesign:PackIcon Width="20" Height="20" Margin="0,0,15,0">
+                                    <materialDesign:PackIcon.Style>
+                                        <Style TargetType="materialDesign:PackIcon">
+                                            <Setter Property="Kind" Value="AlertCircleOutline"/>
+                                            <Setter Property="Foreground" Value="Orange"/>
+                                            <Style.Triggers>
+                                                <!-- Если дедлайны горят — иконка заливается и становится красной! -->
+                                                <DataTrigger Binding="{Binding ShowOnlyUrgent}" Value="True">
+                                                    <Setter Property="Kind" Value="AlertCircle"/>
+                                                    <Setter Property="Foreground" Value="Red"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </materialDesign:PackIcon.Style>
+                                </materialDesign:PackIcon>
+
                                 <TextBlock Text="Горящие дедлайны" FontWeight="SemiBold"/>
                             </StackPanel>
                         </ListBoxItem>
+
+                        <!-- Сменить тему -->
                         <ListBoxItem Padding="10" Margin="0,5">
                             <ListBoxItem.InputBindings>
                                 <MouseBinding MouseAction="LeftClick" Command="{Binding ToggleThemeCommand}"/>
                             </ListBoxItem.InputBindings>
                             <StackPanel Orientation="Horizontal">
                                 <materialDesign:PackIcon Kind="ThemeLightDark" Width="20" Height="20" Margin="0,0,15,0"/>
-                                <TextBlock Text="Сменить тему"/>
+                                <TextBlock Text="Сменить тему" FontWeight="SemiBold"/>
                             </StackPanel>
                         </ListBoxItem>
+
+                        <!-- 2. АККОРДЕОН: ОБЩИЕ ПРОЕКТЫ (БД) -->
+                        <Expander Header="Общие проекты" Foreground="White" Background="Transparent" BorderThickness="0" Margin="0,5">
+                            <StackPanel Margin="15,5,0,0">
+                                <!-- Список общих баз -->
+                                <ItemsControl ItemsSource="{Binding SharedDbs}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Button Content="{Binding Name}" 
+                                                    Command="{Binding DataContext.SwitchDbCommand, RelativeSource={RelativeSource AncestorType=Window}}" 
+                                                    CommandParameter="{Binding}"
+                                                    Style="{StaticResource MaterialDesignFlatButton}" 
+                                                    Foreground="LightBlue" 
+                                                    HorizontalAlignment="Left"
+                                                    Margin="0,2" Padding="5,2"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+
+                                <!-- Кнопка создания/подключения общей базы -->
+                                <Button Command="{Binding CreateSharedDbCommand}" 
+                                        Style="{StaticResource MaterialDesignFlatButton}" 
+                                        Foreground="LightGreen" 
+                                        HorizontalAlignment="Left" 
+                                        Margin="0,5,0,0" Padding="5,2">
+                                    <StackPanel Orientation="Horizontal">
+                                        <materialDesign:PackIcon Kind="Plus" Width="16" Height="16" Margin="0,0,5,0"/>
+                                        <TextBlock Text="Добавить БД..." FontSize="12" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Expander>
                     </ListBox>
                     <Button Grid.Row="2" Margin="20,20,20,30" Style="{StaticResource MaterialDesignOutlinedButton}" Foreground="White" BorderBrush="White" Command="{Binding LogoutCommand}">
                         <StackPanel Orientation="Horizontal">
@@ -78,7 +172,7 @@
             </Border>
 
             <!-- Сплиттер 1 -->
-            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"/>
+            <GridSplitter Grid.Column="1" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="{DynamicResource MaterialDesignDivider}" Cursor="SizeWE"/>
 
             <!-- ================= 2. ПАНЕЛЬ ПРОЕКТОВ ================= -->
             <Border Grid.Column="2" Background="{DynamicResource MaterialDesignCardBackground}" BorderThickness="0,0,1,0" BorderBrush="#E0E0E0">
@@ -89,23 +183,25 @@
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
 
-                    <StackPanel Orientation="Horizontal" Grid.Row="0" Margin="0,0,0,10" HorizontalAlignment="Left">
-                        <TextBlock Text="ПРОЕКТЫ" FontWeight="Bold" Foreground="#8E8E93" VerticalAlignment="Center"/>
-                        <Button Style="{StaticResource MaterialDesignIconForegroundButton}" Width="30" Height="30" Command="{Binding AddProjectCommand}" ToolTip="Добавить проект">
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="ПРОЕКТЫ" FontWeight="Bold" Foreground="#8E8E93" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Style="{StaticResource MaterialDesignIconForegroundButton}" Width="30" Height="30" Command="{Binding AddProjectCommand}" ToolTip="Добавить проект">
                             <materialDesign:PackIcon Kind="Plus"/>
                         </Button>
-                    </StackPanel>
+                    </Grid>
 
-                    <!-- Поиск с кнопкой X (Очистить) -->
-                    <!-- ИСПРАВЛЕНО: Добавили умный цвет для подсказки HintAssist.Foreground -->
                     <TextBox Grid.Row="1" Style="{StaticResource MaterialDesignOutlinedTextBox}" 
                              materialDesign:HintAssist.Hint="Поиск (сквозной)..." 
                              materialDesign:HintAssist.Foreground="{DynamicResource MaterialDesignBody}"
                              Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
                              materialDesign:TextFieldAssist.HasClearButton="True"/>
 
-                    <!-- Список проектов (без дерева!) -->
-                    <ListBox Grid.Row="2" HorizontalContentAlignment="Stretch" Margin="0,10,0,0" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}" BorderThickness="0">
+                    <!-- Список проектов -->
+                    <ListBox Grid.Row="2" Margin="0,10,0,0" ItemsSource="{Binding Projects}" SelectedItem="{Binding SelectedProject}" HorizontalContentAlignment="Stretch" BorderThickness="0">
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid HorizontalAlignment="Stretch">
@@ -114,13 +210,11 @@
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
 
-                                    <!-- Имя и (Счетчик) -->
                                     <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                                         <Run Text="{Binding Name}" FontWeight="Bold"/>
-                                        <Run Text=" (" Foreground="#8E8E93"/><Run Text="{Binding Tasks.Count, Mode=OneWay}" Foreground="Gray"/><Run Text=")" Foreground="Gray"/>
+                                        <Run Text=" (" Foreground="#8E8E93"/><Run Text="{Binding Tasks.Count, Mode=OneWay}" Foreground="#8E8E93"/><Run Text=")" Foreground="#8E8E93"/>
                                     </TextBlock>
 
-                                    <!-- Кнопка + -->
                                     <Button Grid.Column="1" Style="{StaticResource MaterialDesignIconForegroundButton}" Width="24" Height="24" Padding="0" 
                                             Command="{Binding DataContext.AddQuickTaskCommand, RelativeSource={RelativeSource AncestorType=Window}}" 
                                             CommandParameter="{Binding}" ToolTip="Добавить задачу">
@@ -131,8 +225,9 @@
                         </ListBox.ItemTemplate>
                         <ListBox.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Переименовать" Command="{Binding RenameCommand}"/>
-                                <MenuItem Header="Удалить" Command="{Binding DeleteCommand}" Foreground="Red"/>
+                                <!-- ИСПРАВИЛИ ОШИБКИ ПРИВЯЗКИ: Заменили на PlacementTarget -->
+                                <MenuItem Header="Переименовать" Command="{Binding Path=PlacementTarget.DataContext.RenameProjectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <MenuItem Header="Удалить" Command="{Binding Path=PlacementTarget.DataContext.DeleteProjectCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Foreground="Red"/>
                             </ContextMenu>
                         </ListBox.ContextMenu>
                     </ListBox>
@@ -140,9 +235,9 @@
             </Border>
 
             <!-- Сплиттер 2 -->
-            <GridSplitter Grid.Column="3" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"/>
+            <GridSplitter Grid.Column="3" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="{DynamicResource MaterialDesignDivider}" Cursor="SizeWE"/>
 
-            <!-- ================= 3. ПАНЕЛЬ ЗАДАЧ (НОВАЯ) ================= -->
+            <!-- ================= 3. ПАНЕЛЬ ЗАДАЧ ================= -->
             <Border Grid.Column="4" Background="{DynamicResource MaterialDesignCardBackground}" BorderThickness="0,0,1,0" BorderBrush="#E0E0E0">
                 <Grid Margin="10">
                     <Grid.RowDefinitions>
@@ -156,15 +251,17 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <StackPanel Margin="0,5">
-                                    <TextBlock Text="{Binding Title}" FontWeight="Medium" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Text="{Binding Title}" FontWeight="Medium" TextWrapping="Wrap"/>
+                                    <!-- ИСПРАВИЛИ: Перенос слов в списке задач -->
                                     <TextBlock Text="{Binding CreatedAt, StringFormat='dd.MM.yyyy HH:mm'}" FontSize="11" Foreground="#8E8E93"/>
                                 </StackPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>
                         <ListBox.ContextMenu>
                             <ContextMenu>
-                                <MenuItem Header="Переименовать" Command="{Binding RenameCommand}"/>
-                                <MenuItem Header="Удалить" Command="{Binding DeleteCommand}" Foreground="Red"/>
+                                <!-- ИСПРАВИЛИ ОШИБКИ ПРИВЯЗКИ: Заменили на PlacementTarget -->
+                                <MenuItem Header="Переименовать" Command="{Binding Path=PlacementTarget.DataContext.RenameTaskCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                <MenuItem Header="Удалить" Command="{Binding Path=PlacementTarget.DataContext.DeleteTaskCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}" Foreground="Red"/>
                             </ContextMenu>
                         </ListBox.ContextMenu>
                     </ListBox>
@@ -172,48 +269,67 @@
             </Border>
 
             <!-- Сплиттер 3 -->
-            <GridSplitter Grid.Column="5" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"/>
+            <GridSplitter Grid.Column="5" Width="5" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="{DynamicResource MaterialDesignDivider}" Cursor="SizeWE"/>
 
+            <!-- ================= 4. ПАНЕЛЬ РЕДАКТОРА ================= -->
             <Grid Grid.Column="6" Margin="20">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
-                    <!-- 0: Шапка -->
                     <RowDefinition Height="Auto"/>
-                    <!-- 1: Дедлайн и Теги -->
                     <RowDefinition Height="Auto"/>
-                    <!-- 2: Тулбар (кнопки B I U) -->
                     <RowDefinition Height="*"/>
-                    <!-- 3: Сам редактор (занимает всё оставшееся место) -->
                 </Grid.RowDefinitions>
 
-                <!-- Шапка редактора -->
+                <!-- Шапка редактора (ИСПРАВИЛИ: Перенос слов и привязку кнопки удаления) -->
                 <Grid Grid.Row="0" Margin="0,0,0,15" Visibility="{Binding EditorVisibility}">
-                    <TextBlock Text="{Binding SelectedTask.Title}" FontSize="24" FontWeight="Bold" VerticalAlignment="Center"/>
-                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                        <Button Style="{StaticResource MaterialDesignFlatButton}" Content="УДАЛИТЬ" Foreground="Red" Margin="0,0,10,0" Command="{Binding DeleteCommand}"/>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <TextBlock Grid.Column="0" Text="{Binding SelectedTask.Title}" TextWrapping="Wrap" FontSize="24" FontWeight="Bold" VerticalAlignment="Center" Margin="0,0,20,0"/>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top">
+                        <Button Style="{StaticResource MaterialDesignFlatButton}" Content="УДАЛИТЬ" Foreground="Red" Margin="0,0,10,0" Command="{Binding DeleteTaskCommand}"/>
+                        <!-- ИСПРАВИЛИ: Было DeleteCommand -->
                         <Button Content="СОХРАНИТЬ" Click="BtnSave_Click"/>
                     </StackPanel>
                 </Grid>
 
-                <!-- Дедлайн и Теги -->
-                <Grid Grid.Row="1" Margin="0,0,0,10" Visibility="{Binding EditorVisibility}">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto"/>
-                        <ColumnDefinition Width="*"/>
-                    </Grid.ColumnDefinitions>
+                <!-- Дедлайн, Теги и Файлы (ИСПРАВИЛИ: Сжатие тегов и скрытие пустой кнопки) -->
+                <Border Grid.Row="1" Margin="0,0,0,10" Background="{DynamicResource MaterialDesignCardBackground}" CornerRadius="4" Padding="10" Visibility="{Binding EditorVisibility}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
 
-                    <!-- ИСПРАВИЛИ: Календарик Дедлайна (поставили стиль Outlined) -->
-                    <DatePicker Grid.Column="0" Width="160" Margin="0,0,20,0"
-                                materialDesign:HintAssist.Hint="Срок сдачи"
-                                Style="{StaticResource MaterialDesignOutlinedDatePicker}"
-                                SelectedDate="{Binding SelectedTask.Deadline, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                        <!-- ИСПРАВИЛИ: Срок сдачи (отключили IsFloating) -->
+                        <DatePicker Grid.Column="0" Width="150" Margin="0,0,20,0" 
+                                    materialDesign:HintAssist.Hint="Срок сдачи" 
+                                    materialDesign:HintAssist.IsFloating="False"
+                                    Style="{StaticResource MaterialDesignOutlinedDatePicker}" 
+                                    SelectedDate="{Binding SelectedTask.Deadline, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
 
-                    <!-- ИСПРАВИЛИ: Ввод тегов (поставили стиль Outlined) -->
-                    <TextBox Grid.Column="1" 
-                             Style="{StaticResource MaterialDesignOutlinedTextBox}"
-                             materialDesign:HintAssist.Hint="Теги (через запятую)"
-                             Text="{Binding SelectedTask.Tags, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
-                </Grid>
+                        <TextBox Grid.Column="1" Style="{StaticResource MaterialDesignOutlinedTextBox}" 
+                                 materialDesign:HintAssist.Hint="Теги (через запятую)" 
+                                 materialDesign:HintAssist.Foreground="{DynamicResource MaterialDesignBody}"
+                                 Text="{Binding SelectedTask.Tags, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+
+                        <!-- ВЛОЖЕНИЯ -->
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="15,0,0,0">
+                            <Button Style="{StaticResource MaterialDesignIconForegroundButton}" ToolTip="Прикрепить файл" Click="BtnAttach_Click">
+                                <materialDesign:PackIcon Kind="Paperclip"/>
+                            </Button>
+
+                            <!-- Кнопка открытия файла (ИСПРАВИЛИ: Задали MaxWidth и обрезку текста) -->
+                            <Button x:Name="BtnOpenFile" Click="BtnOpenFile_Click" Style="{StaticResource MaterialDesignFlatButton}" MaxWidth="150" ToolTip="{Binding SelectedTask.AttachedFileName}">
+                                <TextBlock Text="{Binding SelectedTask.AttachedFileName}" TextTrimming="CharacterEllipsis" Foreground="Blue" FontWeight="SemiBold"/>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
 
                 <!-- Тулбар -->
                 <materialDesign:Card Grid.Row="2" Padding="5" Margin="0,0,0,15" Visibility="{Binding EditorVisibility}">
@@ -243,12 +359,11 @@
                 </materialDesign:Card>
 
                 <!-- Редактор текста -->
-                <Border Grid.Row="3" Background="{DynamicResource MaterialDesignPaper}" BorderBrush="{DynamicResource MaterialDesignDivider}" BorderThickness="1" CornerRadius="4" Visibility="{Binding EditorVisibility}">
+                <Border Grid.Row="3" Background="{DynamicResource MaterialDesignCardBackground}" BorderBrush="{DynamicResource MaterialDesignDivider}" BorderThickness="1" CornerRadius="4" Visibility="{Binding EditorVisibility}">
                     <RichTextBox x:Name="TextEditor" BorderThickness="0" FontSize="16" Background="Transparent" Foreground="{DynamicResource MaterialDesignBody}" Padding="15" 
                                  VerticalContentAlignment="Top" HorizontalContentAlignment="Left"
                                  SpellCheck.IsEnabled="False" TextChanged="TextEditor_TextChanged">
                         <RichTextBox.Resources>
-                            <!-- 1. Красим обычные абзацы и текст -->
                             <Style TargetType="{x:Type Paragraph}">
                                 <Setter Property="Margin" Value="0"/>
                                 <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}"/>
@@ -259,9 +374,6 @@
                             <Style TargetType="{x:Type Span}">
                                 <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}"/>
                             </Style>
-
-                            <!-- 2. ЖЕСТКИЙ ФИКС ДЛЯ ПОДЧЕРКИВАНИЯ (Пункт из твоего кек-бага) -->
-                            <!-- Мы заставляем линию подчеркивания всегда рисоваться цветом темы -->
                             <Style TargetType="{x:Type Underline}">
                                 <Setter Property="Foreground" Value="{DynamicResource MaterialDesignBody}"/>
                                 <Setter Property="TextDecorations">

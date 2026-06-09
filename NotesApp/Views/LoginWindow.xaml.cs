@@ -1,4 +1,6 @@
-﻿using System;
+﻿using NotesApp.Data;
+using NotesApp.Models;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -11,7 +13,6 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
-using NotesApp.Data;
 
 namespace NotesApp.Views
 {
@@ -36,9 +37,10 @@ namespace NotesApp.Views
                 // Найди место, где мы проверяем dbUser:
                 if (dbUser != null)
                 {
-                    NotesApp.Models.Session.CurrentUserId = dbUser.Id;
-                    NotesApp.Models.Session.CurrentUserName = dbUser.Username;
-                    NotesApp.Models.Session.CurrentFullName = dbUser.FullName; // <--- ДОБАВИЛИ ЭТО
+                    Session.CurrentUserId = dbUser.Id;
+                    Session.CurrentUserName = dbUser.Username;
+                    Session.CurrentFullName = dbUser.FullName;
+                    Session.CurrentPasswordHash = dbUser.PasswordHash; // <-- ЗАПОМИНАЕМ ХЭШ ПАРОЛЯ
 
                     MainWindow main = new MainWindow();
                     main.Show();

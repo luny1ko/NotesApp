@@ -1,50 +1,78 @@
 ﻿using System;
-using System.Collections.Generic;
+using System.IO;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using NotesApp.Models;
 using System.Security.Cryptography;
+using System.Text;
+using Microsoft.EntityFrameworkCore;
+using NotesApp.Models;
+
 namespace NotesApp.Data
 {
     public static class DatabaseHelper
     {
         public static void InitializeDatabase()
         {
-            using var context = new AppDbContext();
+            // Сбрасываем пулы подключений перед инициализацией
+            Microsoft.Data.Sqlite.SqliteConnection.ClearAllPools();
 
-            // Эта магия сама создаст базу данных и все таблицы, если их нет (IF NOT EXISTS)
-            context.Database.EnsureCreated();
-
-            // Проверяем, есть ли уже пользователь admin
-            if (!context.Users.Any(u => u.Username == "admin"))
+            // КРИТИЧЕСКИЙ ФИКС СЕНЬОРА:
+            // Если файл пустой (0 байт) после диалогов - удаляем его
+            if (File.Exists(Session.CurrentDbPath))
             {
-                // Создаем тестовые данные из ТЗ
-                var adminUser = new User
+                var fileInfo = new FileInfo(Session.CurrentDbPath);
+                if (fileInfo.Length == 0)
                 {
-                    FullName = "Главный Администратор", // <--- ДОБАВИЛИ ФИО
-                    Username = "admin",
-                    PasswordHash = HashPassword("admin")
-                };
+                    File.Delete(Session.CurrentDbPath);
+                }
+            }
 
-                var testProject = new Project
+            using (var context = new AppDbContext())
+            {
+                context.Database.EnsureCreated();
+
+                // === МАГИЯ САМОВОССТАНОВЛЕНИЯ ===
+                try
                 {
-                    Name = "Учебный проект",
-                    User = adminUser
-                };
+                    // Проверяем, реально ли существует таблица Users в файле
+                    _ = context.Users.Any();
+                }
+                catch (Microsoft.Data.Sqlite.SqliteException ex) when (ex.Message.Contains("no such table"))
+                {
+                    // Если таблицы нет — значит файл базы битый или пустой. 
+                    // Стираем его и создаем заново с чистой структурой!
+                    context.Database.EnsureDeleted();
+                    context.Database.EnsureCreated();
+                }
 
-                var task1 = new TaskItem { Title = "Задача 1", ContentRtf = "", Project = testProject };
-                var task2 = new TaskItem { Title = "Задача 2", ContentRtf = "", Project = testProject };
+                // Сидирование админа (если его еще нет)
+                if (!context.Users.Any(u => u.Username == "admin"))
+                {
+                    var adminUser = new User
+                    {
+                        FullName = "Главный Администратор",
+                        Username = "admin",
+                        PasswordHash = HashPassword("admin")
+                    };
 
-                context.Users.Add(adminUser);
-                context.Projects.Add(testProject);
-                context.Tasks.AddRange(task1, task2);
+                    var testProject = new Project
+                    {
+                        Name = "Учебный проект",
+                        User = adminUser
+                    };
 
-                context.SaveChanges();
+                    var task1 = new TaskItem { Title = "Задача 1", ContentRtf = "", Project = testProject };
+                    var task2 = new TaskItem { Title = "Задача 2", ContentRtf = "", Project = testProject };
+
+                    context.Users.Add(adminUser);
+                    context.Projects.Add(testProject);
+                    context.Tasks.AddRange(task1, task2);
+
+                    context.SaveChanges();
+                }
             }
         }
 
-        // Метод для шифрования пароля (SHA256)
+        // ВЕРНУЛИ МЕТОД ШИФРОВАНИЯ НА МЕСТО!
         public static string HashPassword(string password)
         {
             using var sha256 = SHA256.Create();

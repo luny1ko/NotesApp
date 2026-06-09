@@ -24,6 +24,9 @@ namespace NotesApp.Models
         public DateTime? Deadline { get; set; } // Дедлайн (может быть пустым - знак вопроса)
         public string Tags { get; set; } = string.Empty; // Теги через запятую
 
+        public string ContentPlain { get; set; } = string.Empty; // Чистый текст для поиска
+        public string AttachedFileName { get; set; } = string.Empty; // Имя файла
+        public string AttachedFilePath { get; set; } = string.Empty; // Путь к файлу
         public int ProjectId { get; set; }
         [ForeignKey(nameof(ProjectId))]
         public virtual Project Project { get; set; } = null!;
@@ -36,5 +39,6 @@ namespace NotesApp.Models
         public virtual ICollection<TaskItem> SubTasks { get; set; } = new List<TaskItem>();
         [NotMapped]
         public bool IsExpanded { get; set; } = false;
+
     }
 }

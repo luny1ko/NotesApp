@@ -19,10 +19,10 @@
 
             <!-- Кнопки управления -->
             <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,15,0,0">
-                <Button x:Name="BtnYes" Content="ДА" Margin="5,0" Width="90" Click="BtnYes_Click"/>
+                <Button x:Name="BtnYes" Content="ДА" IsDefault="True" Margin="5,0" Width="90" Click="BtnYes_Click"/>
 
                 <!-- ИСПРАВЛЕНО: Добавили умный Foreground и BorderBrush -->
-                <Button x:Name="BtnNo" Content="НЕТ" Margin="5,0" Width="90" 
+                <Button x:Name="BtnNo" Content="НЕТ" IsDefault="True" Margin="5,0" Width="90" 
                         Style="{StaticResource MaterialDesignOutlinedButton}" 
                         Foreground="{DynamicResource MaterialDesignBody}" 
                         BorderBrush="{DynamicResource MaterialDesignBody}" 

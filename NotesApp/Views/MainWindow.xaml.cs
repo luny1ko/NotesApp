@@ -11,6 +11,7 @@ using NotesApp.Data;
 using NotesApp.Views; // Подключили наши кастомные окна
 using System.ComponentModel;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace NotesApp
 {
@@ -127,6 +128,16 @@ namespace NotesApp
             _editingTask = selectedTask;
             SetRtfToEditor(selectedTask.ContentRtf);
             _isDirty = false;
+
+            // ФИКС СКРЕПКИ: Если файла нет — скрываем кнопку, если есть — показываем!
+            if (string.IsNullOrEmpty(selectedTask.AttachedFileName))
+            {
+                BtnOpenFile.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                BtnOpenFile.Visibility = Visibility.Visible;
+            }
         }
 
         private void BtnSave_Click(object sender, RoutedEventArgs e)
@@ -138,8 +149,8 @@ namespace NotesApp
         // ВЫНЕСЛИ СОХРАНЕНИЕ В ОТДЕЛЬНЫЙ МЕТОД ДЛЯ НАДЕЖНОСТИ
         private void SaveTaskToDb(TaskItem task)
         {
-            string rtf = GetRtfFromEditor();
-            task.ContentRtf = rtf;
+            task.ContentRtf = GetRtfFromEditor();
+            task.ContentPlain = GetPlainTextFromEditor(); // СОХРАНЯЕМ ЧИСТЫЙ ТЕКСТ ДЛЯ ПОИСКА
             task.UpdatedAt = System.DateTime.Now;
 
             using (var db = new AppDbContext())
@@ -148,8 +159,6 @@ namespace NotesApp
                 db.SaveChanges();
             }
             _isDirty = false;
-
-            // ВЫЗЫВАЕМ КРАСИВЫЙ СНЭКБАР (ТОСТ)
             var vm = (MainViewModel)this.DataContext;
             vm.Notifications.Enqueue("Изменения успешно сохранены!");
         }
@@ -334,6 +343,93 @@ namespace NotesApp
                 {
                     foreach (var block in listItem.Blocks) ClearElementColors(block);
                 }
+            }
+        }
+        private string GetPlainTextFromEditor()
+        {
+            return new TextRange(TextEditor.Document.ContentStart, TextEditor.Document.ContentEnd).Text;
+        }
+        // === ЛОГИКА ФАЙЛОВ ===
+        private void BtnAttach_Click(object sender, RoutedEventArgs e)
+        {
+            if (_editingTask == null) return;
+
+            // Явно указали Microsoft.Win32.
+            var dlg = new Microsoft.Win32.OpenFileDialog();
+
+            if (dlg.ShowDialog() == true)
+            {
+                string targetDir = System.IO.Path.Combine(System.AppDomain.CurrentDomain.BaseDirectory, "Attachments");
+                if (!System.IO.Directory.Exists(targetDir)) System.IO.Directory.CreateDirectory(targetDir);
+
+                string fileName = System.IO.Path.GetFileName(dlg.FileName);
+                string newPath = System.IO.Path.Combine(targetDir, System.Guid.NewGuid().ToString().Substring(0, 8) + "_" + fileName);
+
+                System.IO.File.Copy(dlg.FileName, newPath);
+
+                _editingTask.AttachedFileName = fileName;
+                _editingTask.AttachedFilePath = newPath;
+                _isDirty = true;
+
+                System.Windows.MessageBox.Show($"Файл '{fileName}' успешно прикреплен!"); // Явно указали System.Windows.
+
+                // ХИТРЫЙ СЕНЬОР-ФИКС ОБХОДА OnPropertyChanged:
+                // Мы просто переприсваиваем задачу саму себе, чтобы WPF увидел изменения и обновил интерфейс!
+                var vm = (MainViewModel)this.DataContext;
+                var currentTask = vm.SelectedTask;
+                // Показываем кнопку файла на экране сразу после прикрепления
+                BtnOpenFile.Visibility = Visibility.Visible;
+                vm.SelectedTask = null;
+                vm.SelectedTask = currentTask;
+            }
+        }
+
+        private void BtnOpenFile_Click(object sender, RoutedEventArgs e)
+        {
+            if (_editingTask != null && !string.IsNullOrEmpty(_editingTask.AttachedFilePath))
+            {
+                if (System.IO.File.Exists(_editingTask.AttachedFilePath))
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_editingTask.AttachedFilePath) { UseShellExecute = true });
+                }
+                else System.Windows.MessageBox.Show("Файл не найден на диске!"); // Явно указали System.Windows.
+            }
+        }
+
+        // === ЛОГИКА ОБЩИХ БАЗ ДАННЫХ ===
+        private void SharedDb_Click(object sender, MouseButtonEventArgs e)
+        {
+            // Здесь мы используем наше новое крутое окно подтверждений!
+            var resultDialog = new Views.ConfirmDialog("Подключиться к существующей Общей БД (ДА)\nили создать новую (НЕТ)?", "Общие проекты", hideCancel: false);
+            resultDialog.ShowDialog();
+
+            string newDbPath = "";
+            if (resultDialog.Result == Views.ConfirmDialog.DialogResultType.Yes)
+            {
+                // Явно указали Microsoft.Win32.
+                var dlg = new Microsoft.Win32.OpenFileDialog { Filter = "База SQLite (*.db)|*.db" };
+                if (dlg.ShowDialog() == true) newDbPath = dlg.FileName;
+            }
+            else if (resultDialog.Result == Views.ConfirmDialog.DialogResultType.No)
+            {
+                // Явно указали Microsoft.Win32.
+                var dlg = new Microsoft.Win32.SaveFileDialog { Filter = "База SQLite (*.db)|*.db", FileName = "SharedNotes.db" };
+                if (dlg.ShowDialog() == true) newDbPath = dlg.FileName;
+            }
+
+            if (!string.IsNullOrEmpty(newDbPath))
+            {
+                System.IO.File.WriteAllText("db_path.json", newDbPath);
+                Session.CurrentDbPath = newDbPath;
+
+                Data.DatabaseHelper.InitializeDatabase();
+
+                System.Windows.MessageBox.Show("База данных изменена! Пожалуйста, авторизуйтесь заново."); // Явно указали System.Windows.
+
+                Session.CurrentUserId = 0;
+                var login = new Views.LoginWindow();
+                login.Show();
+                this.ForceClose();
             }
         }
     }
