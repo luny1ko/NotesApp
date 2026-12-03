@@ -8,7 +8,9 @@ using System.Windows.Media;
 using NotesApp.ViewModels;
 using NotesApp.Models;
 using NotesApp.Data;
+using NotesApp.Views; // Подключили наши кастомные окна
 using System.ComponentModel;
+using System.Windows.Threading;
 
 namespace NotesApp
 {
@@ -16,12 +18,75 @@ namespace NotesApp
     {
         private bool _isDirty = false;
         private bool _isUpdatingText = false;
+        public bool IsLoggingOut = false; // Флаг: выходим ли мы из аккаунта?
         private TaskItem? _editingTask = null;
+
+        // ПЕРЕМЕННЫЕ ДЛЯ ТРЕЯ И ДЕДЛАЙНОВ
+        private System.Windows.Forms.NotifyIcon _notifyIcon;
+        private DispatcherTimer _deadlineTimer;
 
         public MainWindow()
         {
             InitializeComponent();
             DataContext = new MainViewModel();
+
+            // 1. НАСТРАИВАЕМ ЗНАЧОК В ТРЕЕ
+            _notifyIcon = new System.Windows.Forms.NotifyIcon();
+            _notifyIcon.Icon = System.Drawing.SystemIcons.Information; // Системная иконка
+            _notifyIcon.Text = "Управление проектами (Работает)";
+            _notifyIcon.Visible = true;
+
+            // Клик по значку в трее - развернуть приложение
+            _notifyIcon.DoubleClick += (s, args) =>
+            {
+                this.Show();
+                this.WindowState = WindowState.Normal;
+            };
+
+            // Меню по правой кнопке мыши на значке в трее
+            var contextMenu = new System.Windows.Forms.ContextMenuStrip();
+            contextMenu.Items.Add("Развернуть", null, (s, e) => { this.Show(); this.WindowState = WindowState.Normal; });
+            contextMenu.Items.Add("Выход", null, (s, e) => { _notifyIcon.Dispose(); System.Windows.Application.Current.Shutdown(); });
+            _notifyIcon.ContextMenuStrip = contextMenu;
+
+            // 2. НАСТРАИВАЕМ ТАЙМЕР ДЕДЛАЙНОВ (Проверяет раз в минуту)
+            _deadlineTimer = new DispatcherTimer();
+            _deadlineTimer.Interval = System.TimeSpan.FromMinutes(1);
+            _deadlineTimer.Tick += DeadlineTimer_Tick;
+            _deadlineTimer.Start();
+        }
+
+        // Метод принудительного закрытия в обход трея и проверок сохранения
+        public void ForceClose()
+        {
+            this.Closing -= Window_Closing; // 1. Отписываемся от события закрытия!
+            _notifyIcon?.Dispose();         // 2. Сразу уничтожаем иконку в трее, чтобы не висела
+            this.Close();                  // 3. Закрываем окно окончательно
+        }
+
+        // ЛОГИКА ПРОВЕРКИ ДЕДЛАЙНОВ
+        private void DeadlineTimer_Tick(object? sender, System.EventArgs e)
+        {
+            if (Session.CurrentUserId == 0) return;
+
+            using var db = new AppDbContext();
+
+            // Расширяем диапазон: от 00:00:00 СЕГОДНЯ до 00:00:00 ПОСЛЕЗАВТРА
+            var todayStart = System.DateTime.Now.Date;        // 21.05.2026 00:00:00
+            var limitEnd = todayStart.AddDays(2);             // 23.05.2026 00:00:00
+
+            var urgentTasks = db.Tasks.Where(t =>
+                t.Project.UserId == Session.CurrentUserId &&
+                t.Deadline.HasValue &&
+                t.Deadline.Value >= todayStart &&
+                t.Deadline.Value < limitEnd).ToList();
+
+            if (urgentTasks.Any())
+            {
+                _notifyIcon.ShowBalloonTip(5000, "🔥 Горят дедлайны!",
+                    $"У вас {urgentTasks.Count} задач(и) со сроком сдачи сегодня или завтра!",
+                    System.Windows.Forms.ToolTipIcon.Warning);
+            }
         }
 
         private void TextEditor_TextChanged(object sender, TextChangedEventArgs e)
@@ -32,55 +97,50 @@ namespace NotesApp
             }
         }
 
-        private void TreeView_SelectedItemChanged(object sender, RoutedPropertyChangedEventArgs<object> e)
+        private void ListBox_SelectedTaskChanged(object sender, SelectionChangedEventArgs e)
         {
-            // 1. Проверка перед переключением
-            if (_isDirty && _editingTask != null)
-            {
-                var result = MessageBox.Show($"Сохранить изменения в задаче '{_editingTask.Title}'?",
-                    "Несохраненные изменения", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            var vm = (MainViewModel)this.DataContext;
+            var selectedTask = vm.SelectedTask;
 
-                if (result == MessageBoxResult.Yes)
+            // ФИКС ПАДЕНИЯ: Если задача удалена (стала null) — просто сбрасываем флаги изменений БЕЗ вопросов!
+            if (selectedTask == null)
+            {
+                _editingTask = null;
+                _isDirty = false;
+                _isUpdatingText = true;
+                TextEditor.Document.Blocks.Clear();
+                _isUpdatingText = false;
+                return;
+            }
+
+            // ПРОВЕРКА: Несохраненные изменения при переключении
+            if (_isDirty && _editingTask != null && _editingTask.Id != selectedTask.Id)
+            {
+                // ИСПОЛЬЗУЕМ КРАСИВОЕ ОКНО ПОДТВЕРЖДЕНИЙ
+                var resultDialog = new ConfirmDialog($"Сохранить изменения в задаче '{_editingTask.Title}'?", "Несохраненные изменения", hideCancel: true);
+                if (resultDialog.ShowDialog() == true && resultDialog.Result == ConfirmDialog.DialogResultType.Yes)
                 {
                     SaveTaskToDb(_editingTask);
                 }
             }
 
-            var vm = (MainViewModel)this.DataContext;
-            vm.SelectedItem = e.NewValue;
-
-            if (e.NewValue is TaskItem selectedTask)
-            {
-                vm.SelectedTask = selectedTask;
-                _editingTask = selectedTask;
-
-                SetRtfToEditor(selectedTask.ContentRtf);
-                _isDirty = false;
-            }
-            else
-            {
-                vm.SelectedTask = null;
-                _editingTask = null;
-                _isUpdatingText = true;
-                TextEditor.Document.Blocks.Clear();
-                _isUpdatingText = false;
-                _isDirty = false;
-            }
+            _editingTask = selectedTask;
+            SetRtfToEditor(selectedTask.ContentRtf);
+            _isDirty = false;
         }
 
         private void BtnSave_Click(object sender, RoutedEventArgs e)
         {
             if (_editingTask == null) return;
-
             SaveTaskToDb(_editingTask);
-            MessageBox.Show("Успешно сохранено!");
         }
 
         // ВЫНЕСЛИ СОХРАНЕНИЕ В ОТДЕЛЬНЫЙ МЕТОД ДЛЯ НАДЕЖНОСТИ
         private void SaveTaskToDb(TaskItem task)
         {
             string rtf = GetRtfFromEditor();
-            task.ContentRtf = rtf; // Обновляем в памяти
+            task.ContentRtf = rtf;
+            task.UpdatedAt = System.DateTime.Now;
 
             using (var db = new AppDbContext())
             {
@@ -88,24 +148,53 @@ namespace NotesApp
                 db.SaveChanges();
             }
             _isDirty = false;
+
+            // ВЫЗЫВАЕМ КРАСИВЫЙ СНЭКБАР (ТОСТ)
+            var vm = (MainViewModel)this.DataContext;
+            vm.Notifications.Enqueue("Изменения успешно сохранены!");
         }
 
         private void Window_Closing(object sender, CancelEventArgs e)
         {
+            // ЖЕСТКИЙ ФИКС: Если мы выходим из аккаунта — трей не спрашиваем вообще!
+            if (IsLoggingOut)
+            {
+                _notifyIcon.Dispose();
+                return;
+            }
+
+            // 1. Проверка несохраненного текста
             if (_isDirty && _editingTask != null)
             {
-                var result = MessageBox.Show($"У вас остались несохраненные изменения в задаче '{_editingTask.Title}'. Сохранить перед выходом?",
-                    "Внимание", MessageBoxButton.YesNoCancel, MessageBoxImage.Warning);
+                // ИСПОЛЬЗУЕМ КРАСИВОЕ ОКНО ПОДТВЕРЖДЕНИЙ
+                var resultDialog = new ConfirmDialog($"У вас остались несохраненные изменения в задаче '{_editingTask.Title}'. Сохранить перед выходом?", "Внимание", hideCancel: true);
 
-                if (result == MessageBoxResult.Cancel)
-                {
-                    e.Cancel = true;
-                    return;
-                }
-                else if (result == MessageBoxResult.Yes)
+                if (resultDialog.ShowDialog() == true && resultDialog.Result == ConfirmDialog.DialogResultType.Yes)
                 {
                     SaveTaskToDb(_editingTask);
                 }
+            }
+
+            // 2. ВОПРОС: ЗАКРЫТЬ ИЛИ СВЕРНУТЬ В ТРЕЙ? (Из правок Шефа)
+            // ИСПОЛЬЗУЕМ КРАСИВОЕ ОКНО ПОДТВЕРЖДЕНИЙ
+            var trayDialog = new ConfirmDialog("Свернуть приложение в системный трей?\n(Нажмите 'Нет', чтобы выйти полностью)", "Выход");
+            trayDialog.ShowDialog();
+
+            if (trayDialog.Result == ConfirmDialog.DialogResultType.Cancel)
+            {
+                e.Cancel = true; // Отменяем закрытие
+            }
+            else if (trayDialog.Result == ConfirmDialog.DialogResultType.Yes)
+            {
+                e.Cancel = true; // Отменяем закрытие окна
+                this.Hide();     // Прячем окно
+                _notifyIcon.ShowBalloonTip(3000, "WorkNotes", "Приложение свернуто и следит за дедлайнами", System.Windows.Forms.ToolTipIcon.Info);
+            }
+            else if (trayDialog.Result == ConfirmDialog.DialogResultType.No)
+            {
+                // Если 'Нет' - полностью закрываем
+                _notifyIcon.Dispose(); // Убираем значок из трея
+                System.Windows.Application.Current.Shutdown();
             }
         }
 
@@ -114,7 +203,7 @@ namespace NotesApp
             TextRange range = new TextRange(TextEditor.Document.ContentStart, TextEditor.Document.ContentEnd);
             using (MemoryStream ms = new MemoryStream())
             {
-                range.Save(ms, DataFormats.Rtf);
+                range.Save(ms, System.Windows.DataFormats.Rtf);
                 return Encoding.UTF8.GetString(ms.ToArray());
             }
         }
@@ -132,12 +221,10 @@ namespace NotesApp
                     using (MemoryStream ms = new MemoryStream(byteArray))
                     {
                         TextRange range = new TextRange(TextEditor.Document.ContentStart, TextEditor.Document.ContentEnd);
-                        range.Load(ms, DataFormats.Rtf);
+                        range.Load(ms, System.Windows.DataFormats.Rtf);
 
-                        // ЖЕСТКИЙ ФИКС:
-                        // Берем текущий цвет текста из темы (белый или черный) и насильно применяем ко всему документу
-                        var themeForeground = FindResource("MaterialDesignBody");
-                        range.ApplyPropertyValue(TextElement.ForegroundProperty, themeForeground);
+                        // МАГИЯ ЗДЕСЬ: Пробегаемся по загруженному документу и убиваем жесткие цвета!
+                        ClearHardcodedColors(TextEditor.Document);
                     }
                 }
             }
@@ -164,6 +251,90 @@ namespace NotesApp
             while (source != null && !(source is TreeViewItem))
                 source = VisualTreeHelper.GetParent(source);
             return source as TreeViewItem;
+        }
+
+        // Логика для кнопки H1 (Крупный шрифт)
+        private void BtnH1_Click(object sender, RoutedEventArgs e)
+        {
+            if (TextEditor.Selection != null && !TextEditor.Selection.IsEmpty)
+            {
+                var currentSize = TextEditor.Selection.GetPropertyValue(TextElement.FontSizeProperty);
+
+                if (currentSize is double size && size == 24.0)
+                {
+                    TextEditor.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 16.0);
+                    TextEditor.Selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Normal);
+                }
+                else
+                {
+                    TextEditor.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 24.0);
+                    TextEditor.Selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Bold);
+                }
+                _isDirty = true;
+            }
+        }
+
+        // Логика для кнопки H2 (Средний шрифт)
+        private void BtnH2_Click(object sender, RoutedEventArgs e)
+        {
+            if (TextEditor.Selection != null && !TextEditor.Selection.IsEmpty)
+            {
+                var currentSize = TextEditor.Selection.GetPropertyValue(TextElement.FontSizeProperty);
+
+                if (currentSize is double size && size == 18.0)
+                {
+                    TextEditor.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 16.0);
+                    TextEditor.Selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Normal);
+                }
+                else
+                {
+                    TextEditor.Selection.ApplyPropertyValue(TextElement.FontSizeProperty, 18.0);
+                    TextEditor.Selection.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Bold);
+                }
+                _isDirty = true;
+            }
+        }
+
+        // Клик по кнопке "Горящие дедлайны"
+        private void ToggleUrgent_Click(object sender, MouseButtonEventArgs e)
+        {
+            var vm = (MainViewModel)this.DataContext;
+            vm.ToggleUrgentFilter();
+        }
+        // --- МЕТОДЫ ДЛЯ СБРОСА ЖЕСТКИХ ЦВЕТОВ RTF ---
+        private void ClearHardcodedColors(FlowDocument doc)
+        {
+            foreach (var block in doc.Blocks)
+            {
+                ClearElementColors(block);
+            }
+        }
+
+        private void ClearElementColors(TextElement element)
+        {
+            if (element == null) return;
+
+            element.ClearValue(TextElement.ForegroundProperty);
+            element.ClearValue(TextElement.BackgroundProperty);
+
+            if (element is Paragraph p)
+            {
+                foreach (var inline in p.Inlines) ClearElementColors(inline);
+            }
+            else if (element is Span span) // Underline наследуется от Span, так что он тоже очистится!
+            {
+                // Если RTF жестко задал цвет самой линии подчеркивания - стираем и его
+                if (span is Underline) span.ClearValue(Inline.TextDecorationsProperty);
+
+                foreach (var inline in span.Inlines) ClearElementColors(inline);
+            }
+            else if (element is List list)
+            {
+                foreach (var listItem in list.ListItems)
+                {
+                    foreach (var block in listItem.Blocks) ClearElementColors(block);
+                }
+            }
         }
     }
 }

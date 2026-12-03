@@ -18,7 +18,11 @@ namespace NotesApp.Models
 
         public string ContentRtf { get; set; } = string.Empty;
 
-        public DateTime CreatedAt { get; set; } = DateTime.Now; // Вместо UtcNow
+        public DateTime CreatedAt { get; set; } = DateTime.Now;
+
+        public DateTime UpdatedAt { get; set; } = DateTime.Now; // Дата последнего изменения
+        public DateTime? Deadline { get; set; } // Дедлайн (может быть пустым - знак вопроса)
+        public string Tags { get; set; } = string.Empty; // Теги через запятую
 
         public int ProjectId { get; set; }
         [ForeignKey(nameof(ProjectId))]

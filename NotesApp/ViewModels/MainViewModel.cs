@@ -14,36 +14,66 @@ namespace NotesApp.ViewModels
 {
     public partial class MainViewModel : ObservableObject
     {
-        // ТОЛЬКО ОДИН РАЗ!
         [ObservableProperty] private string _searchQuery = string.Empty;
 
+        // НОВЫЕ СВОЙСТВА ДЛЯ 4-Х ПАНЕЛЕЙ
+        [ObservableProperty] private Project? _selectedProject;
         [ObservableProperty] private TaskItem? _selectedTask;
         [ObservableProperty] private object? _selectedItem;
-
+        [ObservableProperty] private bool _showOnlyUrgent = false;
 
         public ObservableCollection<Project> Projects { get; set; } = new();
+        public ObservableCollection<TaskItem> FilteredTasks { get; set; } = new(); // Задачи выбранного проекта
+        public SnackbarMessageQueue Notifications { get; } = new SnackbarMessageQueue(System.TimeSpan.FromSeconds(3));
+
+        public string LoggedInUser => Session.CurrentFullName;
+
+        // ВИДИМОСТЬ ЭЛЕМЕНТОВ
+        public System.Windows.Visibility PlaceholderVisibility => SelectedTask == null ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
+        public System.Windows.Visibility EditorVisibility => SelectedTask != null ? System.Windows.Visibility.Visible : System.Windows.Visibility.Collapsed;
 
         public MainViewModel()
         {
             LoadDataFromDb();
         }
 
-        // Команда для поиска по Enter
-        [RelayCommand]
-        private void Search()
+        // КОГДА МЕНЯЕТСЯ СТРОКА ПОИСКА - ИЩЕМ СРАЗУ
+        partial void OnSearchQueryChanged(string value)
         {
-            LoadDataFromDb(SearchQuery);
+            LoadDataFromDb(value);
+        }
+
+        // КОГДА КЛИКАЕМ НА ПРОЕКТ - ЗАГРУЖАЕМ ЕГО ЗАДАЧИ
+        partial void OnSelectedProjectChanged(Project? value)
+        {
+            SelectedTask = null;
+            FilteredTasks.Clear();
+            if (value != null && value.Tasks != null)
+            {
+                foreach (var t in value.Tasks) FilteredTasks.Add(t);
+            }
+        }
+
+        // КОГДА КЛИКАЕМ НА ЗАДАЧУ - ПРЯЧЕМ ПЛЕЙСХОЛДЕР, ПОКАЗЫВАЕМ РЕДАКТОР
+        partial void OnSelectedTaskChanged(TaskItem? value)
+        {
+            OnPropertyChanged(nameof(PlaceholderVisibility));
+            OnPropertyChanged(nameof(EditorVisibility));
         }
 
         public void LoadDataFromDb(string? filter = null)
         {
             using var db = new AppDbContext();
 
-            // ЗАПОМИНАЕМ ОТКРЫТЫЕ ПАПКИ
-            var expandedProjectIds = Projects.Where(p => p.IsExpanded).Select(p => p.Id).ToList();
+            // 1. ЗАПОМИНАЕМ ТЕКУЩИЙ ПРОЕКТ И ЗАДАЧУ ПЕРЕД СБРОСОМ
+            int? selectedProjectId = SelectedProject?.Id;
+            int? selectedTaskId = SelectedTask?.Id;
 
             bool isSearching = !string.IsNullOrWhiteSpace(filter);
-            string? f = isSearching ? filter!.ToLower() : null;
+
+            // Проверяем, не включен ли быстрый фильтр по дедлайнам (для пункта 9)
+            bool isUrgentMode = filter == "---URGENT---" || ShowOnlyUrgent;
+            string? f = isSearching && !isUrgentMode ? filter!.ToLower() : null;
 
             var allProjects = db.Projects.Include(p => p.Tasks)
                                          .Where(p => p.UserId == Session.CurrentUserId)
@@ -52,197 +82,213 @@ namespace NotesApp.ViewModels
 
             foreach (var proj in allProjects)
             {
-                var filteredTasks = proj.Tasks.Where(t =>
-                    !isSearching ||
-                    t.Title.ToLower().Contains(f!) ||
-                    (t.ContentRtf != null && t.ContentRtf.ToLower().Contains(f!))
-                ).ToList();
-
-                bool projectMatches = isSearching && proj.Name.ToLower().Contains(f!);
-
-                if (!isSearching || projectMatches || filteredTasks.Any())
+                var tasks = proj.Tasks.Where(t =>
                 {
-                    proj.Tasks = filteredTasks;
+                    if (isUrgentMode)
+                    {
+                        // Показываем только задачи на сегодня и завтра (для пункта 9)
+                        return t.Deadline.HasValue &&
+                               t.Deadline.Value.Date <= System.DateTime.Now.Date.AddDays(1) &&
+                               t.Deadline.Value.Date >= System.DateTime.Now.Date;
+                    }
+                    return !isSearching ||
+                           t.Title.ToLower().Contains(f!) ||
+                           (t.ContentRtf != null && t.ContentRtf.ToLower().Contains(f!)) ||
+                           (t.Tags != null && t.Tags.ToLower().Contains(f!));
+                })
+                .OrderBy(t => t.Deadline.HasValue ? 0 : 1)
+                .ThenBy(t => t.Deadline)
+                .ThenByDescending(t => t.UpdatedAt)
+                .ToList();
 
-                    // ВОССТАНАВЛИВАЕМ СОСТОЯНИЕ ПАПОК
-                    if (isSearching) proj.IsExpanded = true;
-                    else if (expandedProjectIds.Contains(proj.Id)) proj.IsExpanded = true;
+                bool projectMatches = isSearching && !isUrgentMode && proj.Name.ToLower().Contains(f!);
 
+                if (!isSearching || isUrgentMode || projectMatches || tasks.Any())
+                {
+                    proj.Tasks = tasks;
                     Projects.Add(proj);
                 }
             }
-        }
 
-        [RelayCommand]
-        private void Save(object? parameter)
-        {
-            if (SelectedTask == null) return;
-
-            // parameter — это будет наша RTF строка из редактора
-            if (parameter is string rtfText)
+            // 2. ВОССТАНАВЛИВАЕМ ВЫДЕЛЕНИЕ ПРОЕКТА И ЗАДАЧИ (чтобы папки не закрывались!)
+            if (selectedProjectId.HasValue)
             {
-                SelectedTask.ContentRtf = rtfText;
+                SelectedProject = Projects.FirstOrDefault(p => p.Id == selectedProjectId.Value);
+                if (SelectedProject != null && selectedTaskId.HasValue)
+                {
+                    SelectedTask = SelectedProject.Tasks.FirstOrDefault(t => t.Id == selectedTaskId.Value);
+                }
             }
 
-            using var db = new AppDbContext();
-            db.Tasks.Update(SelectedTask);
-            db.SaveChanges();
-            System.Windows.MessageBox.Show("Успешно сохранено в PostgreSQL!");
-        }
 
+            if (isSearching && SelectedProject == null && Projects.Any())
+            {
+                SelectedProject = Projects.FirstOrDefault();
+            }
+        }
         [RelayCommand]
         private void AddProject()
         {
-            // 1. Открываем наше новое красивое окно
             var dialog = new Views.InputDialog("Введите название нового проекта:");
-
-            // 2. Если пользователь нажал ОК и ввел текст
             if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Answer))
             {
                 using var db = new AppDbContext();
 
-                // 3. Создаем проект, привязанный к текущему пользователю
-                var newProject = new Project
+                string nameInput = dialog.Answer.Trim();
+
+                // ФИКС РУССКИХ БУКВ В SQLITE (Загружаем имена в память C#)
+                var existingNames = db.Projects
+                                      .Where(p => p.UserId == Session.CurrentUserId)
+                                      .Select(p => p.Name)
+                                      .ToList();
+
+                // Сравниваем средствами C# (он на 100% понимает русский регистр)
+                bool exists = existingNames.Any(name => string.Equals(name.Trim(), nameInput, System.StringComparison.OrdinalIgnoreCase));
+
+                if (exists)
                 {
-                    Name = dialog.Answer,
-                    UserId = Session.CurrentUserId
-                };
+                    Notifications.Enqueue("Ошибка: Проект с таким названием уже существует!");
+                    return;
+                }
 
-                db.Projects.Add(newProject);
+                db.Projects.Add(new Project { Name = nameInput, UserId = Session.CurrentUserId });
                 db.SaveChanges();
+                Notifications.Enqueue("Проект успешно создан!");
+                LoadDataFromDb(SearchQuery);
+            }
+        }
 
-                // 4. Обновляем дерево (память раскрытых папок сработает)
-                LoadDataFromDb();
+        [RelayCommand]
+        private void AddQuickTask(Project proj)
+        {
+            if (proj == null) return;
+            var dialog = new Views.InputDialog($"Новая задача для '{proj.Name}':");
+            if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Answer))
+            {
+                using var db = new AppDbContext();
+
+                string titleInput = dialog.Answer.Trim();
+
+                // ФИКС РУССКИХ БУКВ В SQLITE (Загружаем заголовки задач проекта в память C#)
+                var existingTitles = db.Tasks
+                                       .Where(t => t.ProjectId == proj.Id)
+                                       .Select(t => t.Title)
+                                       .ToList();
+
+                bool exists = existingTitles.Any(title => string.Equals(title.Trim(), titleInput, System.StringComparison.OrdinalIgnoreCase));
+
+                if (exists)
+                {
+                    Notifications.Enqueue("Ошибка: Задача с таким названием уже есть в этом проекте!");
+                    return;
+                }
+
+                db.Tasks.Add(new TaskItem { Title = titleInput, ProjectId = proj.Id, ContentRtf = "", UpdatedAt = System.DateTime.Now });
+                db.SaveChanges();
+                Notifications.Enqueue("Задача успешно создана!");
+                LoadDataFromDb(SearchQuery);
             }
         }
 
         [RelayCommand]
         private void Rename()
         {
-            if (SelectedItem == null) return;
             using var db = new AppDbContext();
 
-            if (SelectedItem is Project project)
+            if (SelectedTask != null)
             {
-                var dialog = new Views.InputDialog("Введите новое имя проекта:", project.Name);
+                var dialog = new Views.InputDialog("Введите новое название задачи:", SelectedTask.Title);
                 if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Answer))
                 {
-                    var p = db.Projects.Find(project.Id);
-                    if (p != null) { p.Name = dialog.Answer; db.SaveChanges(); }
+                    string titleInput = dialog.Answer.Trim();
+
+                    // ФИКС: Проверка в памяти C#
+                    var existingTitles = db.Tasks
+                                           .Where(t => t.ProjectId == SelectedTask.ProjectId && t.Id != SelectedTask.Id)
+                                           .Select(t => t.Title)
+                                           .ToList();
+
+                    bool exists = existingTitles.Any(title => string.Equals(title.Trim(), titleInput, System.StringComparison.OrdinalIgnoreCase));
+
+                    if (exists)
+                    {
+                        Notifications.Enqueue("Ошибка: Задача с таким названием уже есть в проекте!");
+                        return;
+                    }
+
+                    var t = db.Tasks.Find(SelectedTask.Id);
+                    if (t != null)
+                    {
+                        t.Title = titleInput;
+                        db.SaveChanges();
+                        Notifications.Enqueue("Задача переименована!");
+                    }
                 }
             }
-            else if (SelectedItem is TaskItem task)
+            else if (SelectedProject != null)
             {
-                var dialog = new Views.InputDialog("Введите новое название задачи:", task.Title);
+                var dialog = new Views.InputDialog("Введите новое имя проекта:", SelectedProject.Name);
                 if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Answer))
                 {
-                    var t = db.Tasks.Find(task.Id);
-                    if (t != null) { t.Title = dialog.Answer; db.SaveChanges(); }
+                    string nameInput = dialog.Answer.Trim();
+
+                    // ФИКС: Проверка в памяти C#
+                    var existingNames = db.Projects
+                                          .Where(p => p.UserId == Session.CurrentUserId && p.Id != SelectedProject.Id)
+                                          .Select(p => p.Name)
+                                          .ToList();
+
+                    bool exists = existingNames.Any(name => string.Equals(name.Trim(), nameInput, System.StringComparison.OrdinalIgnoreCase));
+
+                    if (exists)
+                    {
+                        Notifications.Enqueue("Ошибка: Проект с таким названием уже существует!");
+                        return;
+                    }
+
+                    var p = db.Projects.Find(SelectedProject.Id);
+                    if (p != null)
+                    {
+                        p.Name = nameInput;
+                        db.SaveChanges();
+                        Notifications.Enqueue("Проект переименован!");
+                    }
                 }
             }
-            LoadDataFromDb();
-        }
-
-        [RelayCommand]
-        private void AddTask()
-        {
-            using var db = new AppDbContext();
-
-            // 1. Пытаемся понять, куда добавлять задачу
-            int targetProjectId = 0;
-            if (SelectedItem is Project p) targetProjectId = p.Id;
-            else if (SelectedItem is TaskItem t) targetProjectId = t.ProjectId;
-
-            // 2. Если проект не выбран, создаем или находим папку "Без проекта" (Inbox)
-            if (targetProjectId == 0)
-            {
-                // Стало (правильно):
-                var inbox = db.Projects.FirstOrDefault(x => x.Name == "Входящие" && x.UserId == Session.CurrentUserId);
-                if (inbox == null)
-                {
-                    inbox = new Project { Name = "Входящие", UserId = Session.CurrentUserId };
-                    db.Projects.Add(inbox);
-                    db.SaveChanges();
-                }
-                targetProjectId = inbox.Id;
-            }
-
-            // 3. Вызываем наше НОВОЕ красивое окно вместо InputBox
-            var dialog = new Views.InputDialog("Введите заголовок новой задачи:");
-
-            // Если пользователь нажал ОК и ввел текст
-            if (dialog.ShowDialog() == true && !string.IsNullOrWhiteSpace(dialog.Answer))
-            {
-                var newTask = new TaskItem
-                {
-                    Title = dialog.Answer,
-                    ProjectId = targetProjectId,
-                    ContentRtf = ""
-                };
-
-                db.Tasks.Add(newTask);
-                db.SaveChanges();
-
-                LoadDataFromDb(); // Обновляем дерево (память раскрытых папок сработает)
-            }
+            LoadDataFromDb(SearchQuery);
         }
 
         [RelayCommand]
         private void Delete()
         {
-            if (SelectedItem == null) return;
-
             using var db = new AppDbContext();
 
-            if (SelectedItem is TaskItem task)
+            if (SelectedTask != null)
             {
-                if (System.Windows.MessageBox.Show($"Удалить задачу '{task.Title}'?", "Удаление", MessageBoxButton.YesNo) == MessageBoxResult.Yes)
+                // Заменили на кастомное окно
+                var dialog = new Views.ConfirmDialog($"Удалить задачу '{SelectedTask.Title}'?", "Удаление задачи", hideCancel: true);
+                if (dialog.ShowDialog() == true && dialog.Result == Views.ConfirmDialog.DialogResultType.Yes)
                 {
-                    db.Tasks.Remove(db.Tasks.Find(task.Id));
+                    var t = db.Tasks.Find(SelectedTask.Id);
+                    if (t != null) db.Tasks.Remove(t);
+                    Notifications.Enqueue("Задача удалена!");
                 }
             }
-            else if (SelectedItem is Project project)
+            else if (SelectedProject != null)
             {
-                if (System.Windows.MessageBox.Show($"Удалить проект '{project.Name}' и ВСЕ его задачи?", "Удаление проекта", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+                // Заменили на кастомное окно
+                var dialog = new Views.ConfirmDialog($"Удалить проект '{SelectedProject.Name}' и ВСЕ его задачи?", "Удаление проекта", hideCancel: true);
+                if (dialog.ShowDialog() == true && dialog.Result == Views.ConfirmDialog.DialogResultType.Yes)
                 {
-                    // Находим проект в базе со всеми его задачами и удаляем
-                    var pToDelete = db.Projects.Include(x => x.Tasks).FirstOrDefault(x => x.Id == project.Id);
+                    var pToDelete = db.Projects.Include(x => x.Tasks).FirstOrDefault(x => x.Id == SelectedProject.Id);
                     if (pToDelete != null) db.Projects.Remove(pToDelete);
+                    Notifications.Enqueue("Проект удален!");
                 }
             }
 
             db.SaveChanges();
-            SelectedItem = null;
-            LoadDataFromDb();
-        }
-
-        [RelayCommand]
-        private void Logout()
-        {
-            var result = System.Windows.MessageBox.Show("Вы уверены, что хотите выйти из аккаунта?", "Выход",
-                System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Question);
-
-            if (result == System.Windows.MessageBoxResult.Yes)
-            {
-                // 1. Очищаем сессию
-                NotesApp.Models.Session.CurrentUserId = 0;
-                NotesApp.Models.Session.CurrentUserName = string.Empty;
-
-                // 2. Открываем окно входа
-                var login = new Views.LoginWindow();
-                login.Show();
-
-                // 3. Жестко ищем Главное окно и закрываем его
-                foreach (System.Windows.Window window in System.Windows.Application.Current.Windows)
-                {
-                    // Ищем окно по его типу (MainWindow)
-                    if (window is MainWindow)
-                    {
-                        window.Close();
-                        break;
-                    }
-                }
-            }
+            SelectedTask = null;
+            LoadDataFromDb(SearchQuery);
         }
 
         [RelayCommand]
@@ -250,12 +296,46 @@ namespace NotesApp.ViewModels
         {
             var paletteHelper = new PaletteHelper();
             var theme = paletteHelper.GetTheme();
-            theme.SetBaseTheme(theme.GetBaseTheme() == BaseTheme.Dark ? BaseTheme.Light : BaseTheme.Dark);
+
+            bool isCurrentlyDark = theme.GetBaseTheme() == BaseTheme.Dark;
+            var newTheme = isCurrentlyDark ? BaseTheme.Light : BaseTheme.Dark;
+
+            theme.SetBaseTheme(newTheme);
             paletteHelper.SetTheme(theme);
 
-            // Оповещаем редактор, что надо обновить цвет (необязательно, если DynamicResource сработал)
+            // СОХРАНЯЕМ ВЫБОР В ФАЙЛ
+            System.IO.File.WriteAllText("theme.config", newTheme == BaseTheme.Dark ? "Dark" : "Light");
         }
 
-        public string LoggedInUser => NotesApp.Models.Session.CurrentFullName;
+        public void ToggleUrgentFilter()
+        {
+            ShowOnlyUrgent = !ShowOnlyUrgent;
+            LoadDataFromDb(ShowOnlyUrgent ? "---URGENT---" : SearchQuery);
+        }
+
+        [RelayCommand]
+        private void Logout()
+        {
+            var dialog = new Views.ConfirmDialog("Вы уверены, что хотите выйти из аккаунта?", "Выход из аккаунта", hideCancel: true);
+
+            if (dialog.ShowDialog() == true && dialog.Result == Views.ConfirmDialog.DialogResultType.Yes)
+            {
+                Session.CurrentUserId = 0;
+                Session.CurrentUserName = string.Empty;
+                Session.CurrentFullName = string.Empty;
+                var login = new Views.LoginWindow();
+                login.Show();
+
+                // 3. И ТОЛЬКО ПОТОМ ЖЕСТКО ЗАКРЫВАЕМ ГЛАВНОЕ ОКНО
+                foreach (System.Windows.Window window in System.Windows.Application.Current.Windows)
+                {
+                    if (window is MainWindow main)
+                    {
+                        main.ForceClose(); 
+                        break;
+                    }
+                }
+            }
+        }
     }
 }
